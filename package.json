@@ -6,6 +6,7 @@
   "main": "src/server/index.js",
   "scripts": {
     "start": "node src/server/index.js",
+    "deploy": "git fetch origin main && git push origin FETCH_HEAD:refs/heads/production",
     "build": "node tools/build.js",
     "test": "node --test",
     "balance": "node tools/balance.js",
