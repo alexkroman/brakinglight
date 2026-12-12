@@ -7,7 +7,7 @@ import { html, render, nothing } from 'lit-html';
 import nipplejs from 'nipplejs';
 import * as S from '../shared/sim.js';
 import * as L from '../shared/lore.js';   // the world's words, from LORE.md
-import { clean, canvasText, fade, layText } from './render/font.js';
+import { clean, canvasText, fade, layText, TextLayer, TXT } from './render/font.js';
 import { SHAKE, SND, raiderSpr, sentrySpr, wardenSpr, crateSpr, vaultSpr, ITEMS, haulerSpr, relaySpr, frameSpr, remnantSpr } from './render/sprites.js';
 import { wallCanvas, groundCanvas } from './render/ruins.js';
 import { ZZFX, SFX, sfx } from './audio.js';
@@ -1101,6 +1101,7 @@ class Battle {
     this.canvas = document.createElement('canvas');
     this.ctx = this.canvas.getContext('2d', { alpha: false });
     parent.appendChild(this.canvas);
+    this.T = new TextLayer(parent);   // world text, sharp and at its own size, over the art (render/font.js)
     this.miniCanvas = document.createElement('canvas');
     this.miniCanvas.width = this.miniCanvas.height = MINI;
     this.miniCanvas.id = 'mini';   // (its top is in the stylesheet: big screens' taller KILLS plate pushes it down)
@@ -1147,6 +1148,7 @@ class Battle {
     this.LW = Math.ceil(w / PX); this.LH = Math.ceil(h / PX);
     this.canvas.width = this.LW; this.canvas.height = this.LH;
     this.ctx.imageSmoothingEnabled = false;
+    this.T.resize(w, h, this.LW, this.LH);
     const zoom = Math.min(w, h) / S.VIEW.short;
     this.U = PX / zoom;
     const vc = document.createElement('canvas'); vc.width = this.LW; vc.height = this.LH;
@@ -1633,6 +1635,7 @@ class Battle {
     if (room && predict) { this.updateLock(); sendSteps(this); }
     if (now < this.stopT) { if (sticks) sticks.update(); return; }   // hit-stop: the world holds a beat (the thumbs don't)
     const dt = Math.min(0.05, delta / 1000);
+    this.T.clear();
     if (room && room.state && room.state.pads && me) this.draw(now, dt);
     if (sticks) sticks.update();
     this.perf(delta);
@@ -2061,8 +2064,7 @@ class Battle {
     this.nums = this.nums.filter(n => now - n.t0 < NUM_LIFE);
     for (const n of this.nums) {
       const k = (now - n.t0) / NUM_LIFE, rise = 12 * (1 - (1 - k) ** 3);
-      c.globalAlpha = k < 0.6 ? 1 : (1 - k) / 0.4;
-      canvasText(c, String(n.v), P(n.x), Math.round(P(n.y) - rise), n.big ? 2 : 1, n.crit ? '#ffd23f' : n.red ? '#ff6a4a' : '#f4f0e6', 'center');
+      this.T.text(String(n.v), P(n.x) + ox, P(n.y) - rise + oy, n.big ? TXT.BIG : TXT.MID, n.crit ? '#ffd23f' : n.red ? '#ff6a4a' : '#f4f0e6', 'center', k < 0.6 ? 1 : (1 - k) / 0.4);
     }
     // light: muzzle flashes and blasts brighten what's around them for a moment
     this.glows = this.glows.filter(g => now - g.t0 < g.ms);
@@ -2075,12 +2077,14 @@ class Battle {
       }
       c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
     }
+    let flBot = -1e9;   // (the bottom of the last floater drawn: one that starts with another goes under it)
     this.floaters = this.floaters.filter(fl => {
       const k = (now - fl.t0) / 1300; if (k >= 1) return false;
-      c.globalAlpha = 1 - k;
-      const fy = Math.round(fl.y - 22 * (1 - (1 - k) ** 3)), fw = clean(fl.s).length * 4 + 1;
-      canvasText(c, fl.s, fl.x, fy, 1, fl.col, 'center');
-      blocks.push([Math.round(fl.x - fw / 2) + ox, fy + oy, fw, 7]);   // (ARMOR BROKEN and the like: labels step round it, not over it)
+      const size = fl.s.length <= 14 ? TXT.BIG : TXT.MID, [fw, fh] = this.T.box(fl.s, size);
+      const fy = Math.max(fl.y - 22 * (1 - (1 - k) ** 3) + oy, flBot + 1), fx = S.clamp(fl.x + ox, fw / 2 + 2, LW - fw / 2 - 2);
+      this.T.text(fl.s, fx, fy, size, fl.col, 'center', 1 - k);
+      blocks.push([fx - fw / 2, fy, fw, fh]);   // (ARMOR BROKEN and the like: labels step round it, not over it)
+      flBot = fy + fh;
       return true;
     });
     c.globalAlpha = 1;
@@ -2149,23 +2153,23 @@ class Battle {
     // at most EDGE_MAX of them (in the order below: the pad first), and one with no clear spot is left
     // off: its marker on the edge still points the way
     const EDGE_MAX = 3;
+    const EH = this.T.box('A', TXT.MID)[1];   // an edge label's height (art px): one above its marker sits that far up
     const edgeLabel = (str, mx, y, col) => {
       if (placedLabels.length >= EDGE_MAX) return;
-      const tw = clean(str).length * 4 - 1, cx = S.clamp(mx, X0 + tw / 2 + 4, X1 - tw / 2 - 4);
+      const [tw, th] = this.T.box(str, TXT.MID), pw = tw + 4, cx = S.clamp(mx, X0 + pw / 2 + 2, X1 - pw / 2 - 2), lx = cx - pw / 2;
       let ly = y;
       // Keep top-right labels clear of minimap + killfeed
       if (cx > X1 - 68 && ly < 64) ly = Math.max(ly, 64);
       let clear = false;
       for (let k = 0; k < 4 && !clear; k++) {   // (a few rows at most: further, it would be in the middle of the field, by your rig)
-        const lx = cx - tw / 2 - 2;
-        const hit = placedLabels.some(b => Math.abs(cx - b.x) < (tw + b.w) / 2 + 4 && Math.abs(ly - b.y) < 9)
-          || hudR.some(r => lx < r[0] + r[2] && r[0] < lx + tw + 4 && ly - 1 < r[1] + r[3] && r[1] < ly + 6);   // (not under the HUD's plates and notes)
-        if (!hit) clear = true; else ly += ly < LH / 2 ? 9 : -9;
+        const hit = placedLabels.some(r => lx < r[0] + r[2] && r[0] < lx + pw && ly - 1 < r[1] + r[3] && r[1] < ly + th + 1)
+          || blocks.some(r => lx < r[0] + r[2] && r[0] < lx + pw && ly - 1 < r[1] + r[3] && r[1] < ly + th);   // (not under the HUD's plates, rigs' health bars, your target or a floater)
+        if (!hit) clear = true; else ly += (ly < LH / 2 ? 1 : -1) * (th + 2);
       }
       if (!clear) return;
-      placedLabels.push({ x: cx, y: ly, w: tw }); blocks.push([Math.round(cx - tw / 2 - 2), ly - 1, tw + 4, 7]);
-      fillR(c, Math.round(cx - tw / 2 - 2), ly - 1, tw + 4, 7, '#0b0a08', 0.76); c.globalAlpha = 1;
-      canvasText(c, str, cx, ly, 1, col, 'center');
+      const r = [lx, ly - 1, pw, th + 1];
+      placedLabels.push(r); blocks.push(r);
+      this.T.text(str, cx, ly, TXT.MID, col, 'center', 1, ['#0b0a08', 0.76]);
     };
     if (self.s === 'in') {
       const d = padNear;
@@ -2175,21 +2179,21 @@ class Battle {
         fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, d.call ? (blink ? '#bff8ff' : '#3ddbd9') : d.open ? '#8ce36a' : '#8a8070');
         fillR(c, mx - 1, my - 3, 1, 7, '#0b0a08'); fillR(c, mx - 3, my - 1, 7, 1, '#0b0a08');
         const far = Math.round(Math.hypot(d.x - self.x, d.y - self.y) / 100) * 100;
-        edgeLabel(`${d.call ? `LIFT ${d.call}S` : d.open ? 'LIFT OPEN' : `PAD IN ${d.in}S`} ${far}M`, mx, my < LH / 2 ? my + 7 : my - 11, d.call ? '#bff8ff' : d.open ? '#8ce36a' : '#c8bca0');
+        edgeLabel(`${d.call ? `LIFT ${d.call}S` : d.open ? 'LIFT OPEN' : `PAD IN ${d.in}S`} ${far}M`, mx, my < LH / 2 ? my + 7 : my - 5 - EH, d.call ? '#bff8ff' : d.open ? '#8ce36a' : '#c8bca0');
       }
       st.vaults.forEach(v => {
         if (v.open || Math.hypot(v.x - self.x, v.y - self.y) > VAULT_NEAR) return;   // (only the vaults near you: the city has dozens)
         const hot = v.t > 0, at2 = edge(P(v.x) + ox, P(v.y) + oy, 5, 6); if (!at2) return;
         const [mx, my] = at2;
         fillR(c, mx - 3, my - 3, 7, 7, '#0b0a08'); fillR(c, mx - 2, my - 2, 5, 5, hot && blink ? '#ff5a3a' : '#6a86a8'); fillR(c, mx, my - 1, 1, 3, '#bfe8ff');
-        if (hot) edgeLabel('VAULT!', mx, my < LH / 2 ? my + 6 : my - 10, '#ff7a5a');
+        if (hot) edgeLabel('VAULT!', mx, my < LH / 2 ? my + 6 : my - 5 - EH, '#ff7a5a');
       });
       if (st.wup) {
         const at3 = edge(P(st.wx) + ox, P(st.wy) + oy, 6, 7);
         if (at3) {
           const [mx, my] = at3;
           fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, st.whot && blink ? '#ff3a2a' : '#ff9f2a'); fillR(c, mx - 1, my - 1, 3, 3, '#0b0a08'); fillR(c, mx, my, 1, 1, '#ff3a2a');
-          edgeLabel(st.wname || 'WARDEN', mx, my < LH / 2 ? my + 7 : my - 11, st.whot ? '#ff7a5a' : '#ffbf3f');
+          edgeLabel(st.wname || 'WARDEN', mx, my < LH / 2 ? my + 7 : my - 5 - EH, st.whot ? '#ff7a5a' : '#ffbf3f');
         }
       }
       for (const p of players) {   // your crew, wherever they are
@@ -2197,7 +2201,7 @@ class Battle {
         const at6 = edge(P(p.x) + ox, P(p.y) + oy, 5, 6); if (!at6) continue;
         const [mx, my] = at6;
         fillR(c, mx - 3, my - 3, 7, 7, '#0b0a08'); fillR(c, mx - 2, my - 2, 5, 5, CREW_COL); fillR(c, mx - 1, my - 1, 3, 3, p.color);
-        edgeLabel(`${clean(p.name)} ${Math.round(Math.hypot(p.x - self.x, p.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 6 : my - 10, CREW_COL);
+        edgeLabel(`${clean(p.name)} ${Math.round(Math.hypot(p.x - self.x, p.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 6 : my - 5 - EH, CREW_COL);
       }
       const wk = wreckLeft(self);
       if (wk) {   // your wreck from last time: your dropped loot, until it's gone
@@ -2206,7 +2210,7 @@ class Battle {
           const [mx, my] = at7;
           fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, wk < 30 && blink ? '#ff3a2a' : '#ff9a5a');
           fillR(c, mx - 2, my - 2, 1, 1, '#0b0a08'); fillR(c, mx + 2, my - 2, 1, 1, '#0b0a08'); fillR(c, mx - 1, my - 1, 3, 3, '#0b0a08'); fillR(c, mx - 2, my + 2, 1, 1, '#0b0a08'); fillR(c, mx + 2, my + 2, 1, 1, '#0b0a08');
-          edgeLabel(`YOUR WRECK ${Math.round(Math.hypot(wreck.x - self.x, wreck.y - self.y) / 100) * 100}M ${clockOf(Math.floor(wk))}`, mx, my < LH / 2 ? my + 7 : my - 11, '#ff9a5a');
+          edgeLabel(`YOUR WRECK ${Math.round(Math.hypot(wreck.x - self.x, wreck.y - self.y) / 100) * 100}M ${clockOf(Math.floor(wk))}`, mx, my < LH / 2 ? my + 7 : my - 5 - EH, '#ff9a5a');
         }
       }
       // contracts: where your step is (the nearest, or every relay you still need), and every rig carrying cargo
@@ -2214,7 +2218,7 @@ class Battle {
         const at8 = edge(P(m.x) + ox, P(m.y) + oy, 6, 7); if (!at8) continue;
         const [mx, my] = at8, col = markCol(m, blink);
         fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, col); fillR(c, mx - 1, my - 1, 3, 3, '#0b0a08');
-        edgeLabel(`${m.k === 'cargo' ? `${m.n} CARRIED` : m.n} ${Math.round(Math.hypot(m.x - self.x, m.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 7 : my - 11, col);
+        edgeLabel(`${m.k === 'cargo' ? `${m.n} CARRIED` : m.n} ${Math.round(Math.hypot(m.x - self.x, m.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 7 : my - 5 - EH, col);
       }
       const scanR = (GEAR[self.gadget] || {}).scan || 700;
       if (S.does(self.gadget) === 'scanner') for (const p of players) {
@@ -2235,7 +2239,7 @@ class Battle {
     }
 
     // world text last, around everything above and the HUD's boxes (and above the thumb sticks)
-    layText(c, labels, X0, by, X1, BOT, blocks);
+    layText(this.T, labels, X0, by, X1, BOT, blocks);
 
     // minimap (crisp 84x84 canvas): a window MINI_WIN across onto the city around you; pads past its edge sit on the edge
     const live = self.s === 'in', miniOn = live && !!this.miniBg;
