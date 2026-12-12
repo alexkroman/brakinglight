@@ -112,6 +112,11 @@ export const bagFull = p => bagUsed(p) >= bagCapOf(p);
 // a relic or a named material takes a whole slot; salvage stacks into whatever room is left
 export const noRoomFor = (p, k) => ((k === 'r' || k === 'm') && bagFull(p)) || (k === 's' && !bagRoom(p));
 
+// one of list, drawn in proportion to wOf(item, i), with a single draw (so a seed replays); the first if none is drawn
+export function weighted(list, wOf, rnd) {
+  let r = rnd() * list.reduce((t, v, i) => t + wOf(v, i), 0);
+  return list.find((v, i) => (r -= wOf(v, i)) < 0) ?? list[0];
+}
 // Fisher-Yates, in place
 export function shuffle(a, rnd) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }

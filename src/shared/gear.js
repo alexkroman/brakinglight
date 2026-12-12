@@ -30,7 +30,7 @@ export const GEAR = {
   smg:     { slot: 'weapon', name: 'RIVET SMG', desc: 'SPRAYS FAST, LOOSE AIM', color: '#e8d05a', range: 215, dmg: 5.25, rate: 10, spread: 0.09, speed: 850, kick: 0.9, hold: 0.55, score: 3, fence: 55 },
   bouncer: { slot: 'weapon', name: 'RICOCHET GUN', desc: 'SHOTS BOUNCE OFF WALLS', color: '#5ad8a0', range: 360, dmg: 13, rate: 3, spread: 0.04, speed: 820, bounce: 2, kick: 0.85, hold: 0.6, score: 3, fence: 60 },
   frag:    { slot: 'weapon', name: 'FRAG TUBE', desc: 'HEAVY SHELLS THAT BLAST AN AREA', color: '#ff5a3a', range: 320, dmg: 22.25, rate: 1.25, spread: 0.03, speed: 720, blast: 88, kick: 0.65, move: -0.05, hold: 0.75, score: 3, fence: 70 },
-  nailer:  { slot: 'weapon', name: 'NAIL DRIVER', desc: 'PUNCHES THROUGH RIGS', color: '#b0b8c8', range: 340, dmg: 17, rate: 1.72, spread: 0.02, speed: 1100, pierce: true, kick: 0.75, hold: 0.7, score: 3, fence: 65 },
+  nailer:  { slot: 'weapon', name: 'NAIL DRIVER', desc: 'PUNCHES THROUGH RIGS', color: '#b0b8c8', range: 340, dmg: 17, rate: 1.72, spread: 0.02, speed: 1100, pierce: 1, kick: 0.75, hold: 0.7, score: 3, fence: 65 },
   rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 360, dmg: 21, rate: 1, spread: 0.01, speed: 2200, move: -0.1, kick: 0.6, hold: 0.85, score: 3, fence: 75 },
   vest:    { slot: 'armor', name: 'SCRAP PLATING', desc: '+73 ARMOR', color: '#b8b0a0', ar: 73, score: 3, fence: 50 },
   plate:   { slot: 'armor', name: 'BULWARK PLATING', desc: '+93 ARMOR, -25% FLINCH, SLOWER', color: '#4da6ff', ar: 93, move: -0.15, flinchResist: 0.25, score: 3, fence: 60 },
@@ -44,7 +44,7 @@ export const GEAR = {
   thorn:   { slot: 'weapon', make: 'visitor', like: 'pistol', name: 'THORN SPITTER', desc: 'SIDEARM, HEALS A LITTLE ON A HIT', color: '#a8d08a', range: 245, dmg: 8.9, rate: 2.33, spread: 0.05, speed: 1800, drain: 0.15, kick: 0.85, score: 1, fence: 0 },
   chorus:  { slot: 'weapon', make: 'visitor', like: 'rifle', name: 'HULL STITCHER', desc: 'RAPID RIVETS THAT TEAR ARMOR', color: '#7ff0c8', range: 300, dmg: 6, rate: 5, spread: 0.05, speed: 1800, shred: 1.75, kick: 0.8, score: 3, fence: 65 },
   bloom:   { slot: 'weapon', make: 'visitor', like: 'scatter', name: 'SEED BLOOM', desc: 'CLOSE BURST, SEEDS SKIP OFF WALLS', color: '#ffb86a', range: 190, dmg: 8.5, rate: 1.3, spread: 0.16, speed: 820, pellets: 6, bounce: 1, hold: 0.45, kick: 0.7, score: 3, fence: 65 },
-  swarm:   { slot: 'weapon', make: 'visitor', like: 'smg', name: 'NEEDLE SWARM', desc: 'SPRAYS NEEDLES THROUGH RIGS', color: '#f0e08a', range: 215, dmg: 5.45, rate: 10, spread: 0.1, speed: 850, pierce: true, kick: 0.9, hold: 0.55, score: 3, fence: 55 },
+  swarm:   { slot: 'weapon', make: 'visitor', like: 'smg', name: 'NEEDLE SWARM', desc: 'SPRAYS NEEDLES THROUGH RIGS', color: '#f0e08a', range: 215, dmg: 5.45, rate: 10, spread: 0.1, speed: 850, pierce: 1, kick: 0.9, hold: 0.55, score: 3, fence: 55 },
   echo:    { slot: 'weapon', make: 'visitor', like: 'bouncer', name: 'GRAFT SLING', desc: 'BOUNCES ONCE, HEALS ON A HIT', color: '#8ad8ff', range: 360, dmg: 12.7, rate: 3, spread: 0.04, speed: 820, bounce: 1, drain: 0.2, kick: 0.85, hold: 0.6, score: 3, fence: 60 },
   pod:     { slot: 'weapon', make: 'visitor', like: 'frag', name: 'SEED POD', desc: 'HEAVY POD, WIDE BLAST', color: '#ff8a6a', range: 320, dmg: 22.1, rate: 1.25, spread: 0.03, speed: 720, blast: 100, kick: 0.65, move: -0.05, hold: 0.75, score: 3, fence: 70 },
   spear:   { slot: 'weapon', make: 'visitor', like: 'nailer', name: 'LIGHT SPEAR', desc: 'FAST BOLT THAT TEARS ARMOR', color: '#e0c8ff', range: 340, dmg: 17, rate: 1.72, spread: 0.02, speed: 1100, shred: 2, kick: 0.75, hold: 0.7, score: 3, fence: 65 },
@@ -158,7 +158,7 @@ export function weaponStats(weaponKey, mods) {
   let dmg = base.dmg, rate = base.rate, range = base.range, spread = base.spread, speed = base.speed;
   let mag = base.mag || 0, reload = base.reload || 0, move = base.move || 0, kick = base.kick ?? 1;
   let bounce = base.bounce || 0, blast = base.blast || 0, drain = base.drain || 0, shred = base.shred || 1;
-  let pierce = typeof base.pierce === 'number' ? base.pierce : (base.pierce ? 1 : 0);
+  let pierce = base.pierce || 0;
   for (const m of ms) {
     if (m.dmgMul) dmg *= m.dmgMul;
     if (m.rateMul) rate *= m.rateMul;
@@ -199,7 +199,7 @@ export function traitsOf(keyOrObj, mods) {
   const out = [];
   if (w.drain > 0) out.push({ ...TRAITS.drain, tag: `DRAIN ${Math.round(w.drain * 100)}%`, val: w.drain });
   if (w.shred > 1) out.push({ ...TRAITS.shred, tag: `SHRED ${Number(w.shred.toFixed(1))}X`, val: w.shred });
-  const pc = typeof w.pierce === 'number' ? w.pierce : (w.pierce ? 1 : 0);
+  const pc = w.pierce || 0;
   if (pc > 0) out.push({ ...TRAITS.pierce, tag: pc > 1 ? `PIERCE X${pc}` : 'PIERCE', val: pc });
   if (w.bounce > 0) out.push({ ...TRAITS.bounce, tag: w.bounce > 1 ? `RICOCHET X${w.bounce}` : 'RICOCHET', val: w.bounce });
   if (w.blast > 0) out.push({ ...TRAITS.blast, tag: `BLAST ${w.blast}`, val: w.blast });
@@ -221,7 +221,7 @@ export const COMBOS = {
   thread:    { id: 'thread',    name: 'THREAD',    needs: ['pierce', 'drain'],  color: '#8ce36a', desc: 'THROUGH ONE RIG, IT HEALS YOU 50% MORE FROM THE NEXT' },
   transfuse: { id: 'transfuse', name: 'TRANSFUSE', needs: ['shred', 'drain'],   color: '#ffd27a', desc: 'HEALING PAST FULL HEALTH MENDS YOUR ARMOR' },
 };
-const hasTrait = (w, t) => t === 'shred' ? w.shred > 1 : t === 'pierce' ? (typeof w.pierce === 'number' ? w.pierce > 0 : !!w.pierce) : w[t] > 0;
+const hasTrait = (w, t) => t === 'shred' ? w.shred > 1 : w[t] > 0;
 // the combos a gun has, from its final numbers (a weapon's stats, or a key and its mods)
 export function combosOf(keyOrObj, mods) {
   const g = typeof keyOrObj === 'string' ? GEAR[keyOrObj] : keyOrObj;
@@ -344,14 +344,15 @@ export const REGEN = { delay: 3.2, rate: 28, arStagger: 1.5, arRate: 17 };
 export const REGEN_MEDIC = { delay: 1.8, rate: 42, arStagger: 1.5, arRate: 17 };
 const REGEN_MEDIC_TIER = [REGEN_MEDIC, REGEN_MEDIC, { delay: 1.5, rate: 50, arStagger: 1.35, arRate: 20 }, { delay: 1.2, rate: 58, arStagger: 1.2, arRate: 23 }];
 export function regenOf(kit, gadgetTier = 1, buildId = '', armorTier = 1) {
-  const base = does(kit.gadget) === 'medic' ? (REGEN_MEDIC_TIER[clampTier(gadgetTier)] || REGEN_MEDIC) : REGEN;
+  const base = does(kit.gadget) === 'medic' ? REGEN_MEDIC_TIER[clampTier(gadgetTier)] : REGEN;
   const r = (gearStats(kit.armor, armorTier) || {}).regrow;
   const b = BUILDS[buildId];
   const delay = b && b.regenDelay ? Math.max(0.6, base.delay + b.regenDelay) : base.delay;
-  return r ? { delay, rate: base.rate, arStagger: r.stagger ?? base.arStagger, arRate: r.rate ?? base.arRate } : { delay, rate: base.rate, arStagger: base.arStagger, arRate: base.arRate };
+  return { delay, rate: base.rate, arStagger: r?.stagger ?? base.arStagger, arRate: r?.rate ?? base.arRate };
 }
 
-for (const b of Object.values(BOUNTIES).flat()) b.tier = Math.max(0, TIERS.findIndex(t => t.pay === b.pay));
+const ALL_BOUNTIES = Object.values(BOUNTIES).flat();
+for (const b of ALL_BOUNTIES) b.tier = Math.max(0, TIERS.findIndex(t => t.pay === b.pay));
 export function bountiesOn(n, side) {
   const ls = [...(BOUNTIES[side] || BOUNTIES.human)];
   let h = Math.imul((n >>> 0) + 1, 0x9e3779b1) ^ (side === 'visitor' ? 0x5bd1e995 : 0);
@@ -374,19 +375,19 @@ export function contractsOn(side, prog = {}, relics = 0) {
   });
 }
 export const cargoSlots = cargo => (Array.isArray(cargo) ? cargo.reduce((n, k) => n + ((CARGO[k] && CARGO[k].slots) || 1), 0) : 0);
-export const JOB_IDS = [...Object.values(BOUNTIES).flat().map(b => b.id), ...CONTRACT_STEPS.map(s => s.id)];
-export const bountyById = id => Object.values(BOUNTIES).flat().find(b => b.id === id) || contractStep(id);
+export const JOB_IDS = [...ALL_BOUNTIES.map(b => b.id), ...CONTRACT_STEPS.map(s => s.id)];
+export const bountyById = id => ALL_BOUNTIES.find(b => b.id === id) || contractStep(id);
 
 // Mission types (LORE.md: Mission types): every bounty and contract step is one of seven, named by the verb its
 // description opens with. A goal says how the server checks it; the type is what the player is asked to do
 export const MISSION_TYPES = ['retrieve', 'record', 'hold', 'deliver', 'guard', 'hunt', 'haul'];
-export const MISSION_VERB = { retrieve: 'RETRIEVE', record: 'RECORD', hold: 'HOLD', deliver: 'DELIVER', guard: 'GUARD', hunt: 'HUNT', haul: 'HAUL' };
+export const MISSION_VERB = Object.fromEntries(MISSION_TYPES.map(t => [t, t.toUpperCase()]));
 const GOAL_TYPE = { fetch: 'retrieve', scan: 'record', hold: 'hold', leave: 'deliver', escort: 'guard', kills: 'hunt', sentries: 'hunt', warden: 'hunt',
   banked: 'haul', full: 'haul', relics: 'haul', vaults: 'haul', crates: 'haul', fast: 'haul', unhurt: 'haul', clean: 'haul' };
 export const typeOf = j => (j && GOAL_TYPE[j.goal]) || 'haul';
 // a mission about the Warden: only on offer while it's in the city (for WARDEN_BACK after it goes down, it isn't)
 export const needsWarden = j => !!j && (j.goal === 'warden' || j.at === 'warden');
-for (const j of [...Object.values(BOUNTIES).flat(), ...CONTRACT_STEPS]) j.type = typeOf(j);
+for (const j of [...ALL_BOUNTIES, ...CONTRACT_STEPS]) j.type = typeOf(j);
 // AUTO's pick for a launch: the next type after the last one it picked that has something on offer (the types take
 // turns), and of that type the one nearest the tier that suits the rig
 export function autoPick(offers, lastType = '', tier = 0) {

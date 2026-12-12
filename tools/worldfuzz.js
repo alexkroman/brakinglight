@@ -23,6 +23,7 @@ import { parseArgs } from 'node:util';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
+import { inc } from './stats.js';
 
 const { values: cli } = parseArgs({
   options: {
@@ -110,7 +111,6 @@ async function child({ seed, size, rigs, people, minutes }) {
 
   // coverage counters (sent to the parent at the end)
   const cov = { buildP: {}, buildB: {}, held: {}, tier: {}, shots: {}, hits: {}, kills: {}, mod: {}, rigmod: {}, plate: {}, job: {}, done: {}, outcome: {} };
-  const inc = (o, k, v = 1) => { o[k] = (o[k] || 0) + v; };
 
   // the deck: each list cycles on its own, from a different place in each world, so a sweep covers every combination's parts
   const RELICS = S.RELICS, MODS = S.MOD_IDS, RIGMODS = S.RIG_MOD_IDS;

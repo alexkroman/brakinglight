@@ -81,6 +81,7 @@ const carryNames = () => {
 };
 const dayOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const clockOf = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const store = (k, v) => { try { localStorage[k] = v; } catch {} };   // a save that fails (private mode, full) is skipped
 const today = () => dayOf(new Date()), yesterday = () => dayOf(new Date(Date.now() - 864e5));
 // each saved value is read on its own: one that won't parse (or isn't the shape it should be) falls back alone, so it
 // can't leave the rest at their defaults for the next save to write over the real ones
@@ -92,7 +93,7 @@ const obj = (s, d = {}) => { const v = parsed(s, d); return v && typeof v === 'o
 // you and about you)
 const pref = { details: false, autoTake: false, feedAll: false };
 try { const pv = obj(localStorage.rpref); for (const k of Object.keys(pref)) if (typeof pv[k] === 'boolean') pref[k] = pv[k]; } catch {}
-const setPref = (k, v) => { pref[k] = v; try { localStorage.rpref = JSON.stringify(pref); } catch {} };
+const setPref = (k, v) => { pref[k] = v; store('rpref', JSON.stringify(pref)); };
 try {
   // a new pilot gets a callsign from the list, kept from then on; they can type their own or roll another
   if (!localStorage.rname) localStorage.rname = S.randomPilotName();
@@ -151,7 +152,7 @@ const logRemnant = (id, sd) => {
   sd = sd === 'visitor' ? 'visitor' : 'human';
   const r = L.REMNANTS.find(x => x.id === id); if (!r || cityHas(id, sd)) return null;
   cityLog[id] = cityLog[id] ? 'both' : sd;
-  try { localStorage.rcity = JSON.stringify(cityLog); } catch {}
+  store('rcity', JSON.stringify(cityLog));
   return r[sd];
 };
 // a contract step done and got out with: the chain moves on, and its people say what came of it
@@ -658,7 +659,7 @@ function renderBuilds() {
 const pilotName = () => { try { return localStorage.rname || 'Raider'; } catch { return 'Raider'; } };
 function setName(v) {
   v = String(v || '').trim().slice(0, 12); if (!v) { renderBuilds(); return; }
-  try { localStorage.rname = v; } catch {}
+  store('rname', v);
   if (room) room.send('name', { name: v });
   renderBuilds();
 }
@@ -715,17 +716,18 @@ function launch() {
   const self = meState(); if (self && self.s === 'in') return;
   launching = true; renderBuilds();
   const j = job(); room.send('job', { id: j.id }); room.send('launch', {});
-  autoType = S.typeOf(j); try { localStorage.rautotype = autoType; } catch {}
+  setAutoType(S.typeOf(j));
   setTimeout(() => { if (launching) { launching = false; renderBuilds(); } }, 5000);   // (in case it never went)
 }
 function pickSide(id) {
-  side = id; try { localStorage.rside = id; } catch {}
+  side = id; store('rside', id);
   if (room) room.send('side', { id });
   pickBuild(S.buildFor(build, id), true);   // each side has its own builds: the twin of your pick
   refreshJob();   // and its own bounties (renders once for both)
 }
 // the retry icon: skip to the next mission type on offer (the next launch after it carries on from there)
-function rerollJob() { autoType = S.typeOf(job()); try { localStorage.rautotype = autoType; } catch {} refreshJob(); }
+function rerollJob() { setAutoType(S.typeOf(job())); refreshJob(); }
+function setAutoType(t) { autoType = t; store('rautotype', t); }
 function refreshJob() {
   renderBuilds();
   if (room) room.send('job', { id: job().id });
@@ -733,7 +735,7 @@ function refreshJob() {
 function pickBuild(id, silent = false) {
   id = S.buildFor(id, side); const mine = S.buildFor(build, side);
   if (!canLaunch(id)) id = canLaunch(mine) ? mine : S.buildFor('scavenger', side);
-  build = id; try { localStorage.rbuild = id; } catch {}
+  build = id; store('rbuild', id);
   trimMods(); saveStash();
   if (!silent) renderBuilds();
   if (room) { room.send('build', { id }); sendMods(); }
@@ -1225,7 +1227,7 @@ class Battle {
         const [, , , a, speed, range, who, crit] = e;
         const sh = room.state.players.get(String(who)), seal = !sh && room.state.sentries.has(String(who));
         const W = sh && S.weaponStats(sh.weapon, sh.mods);
-        const pc = W ? (typeof W.pierce === 'number' ? W.pierce : (W.pierce ? 1 : 0)) : 0;
+        const pc = (W && W.pierce) || 0;
         this.shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: range / speed, beam: !!W && W.make === 'visitor', k: seal ? 'seal' : sh && sh.weapon, bounce: (W && W.bounce) || 0, pierce: pc, blast: (W && W.blast) || 0, crit: !!crit });
         if (this.lastShot[who] !== now) {
           this.lastShot[who] = now;
@@ -1788,7 +1790,7 @@ class Battle {
       if (!inView(m)) continue;
       const X = P(m.x), Y = P(m.y), dme = Math.hypot(m.x - self.x, m.y - self.y), pri = m.k === wantK || m.k === 'hauler' || m.k === 'ward' ? 70 : m.k === 'cargo' ? 60 : 30;
       // (nearer first among equals; standing at your step's place, its name would sit on your rig: the ring and the top box say it)
-      const tag = t => { if (m.k === wantK && dme < 70 && self.s === 'in' && !/^STAND STILL/.test(t[2])) return; tagList.push([...t, pri - Math.min(dme, 5000) / 1e4]); };
+      const tag = (t, always = false) => { if (!always && m.k === wantK && dme < 70 && self.s === 'in') return; tagList.push([...t, pri - Math.min(dme, 5000) / 1e4]); };
       if (m.k === 'ghost') {   // a war rig in Exit Four's grey, its eyes dark, walking (or standing) with its arm down
         const fr = m.on ? 1 + (Math.floor(now / 160) % 4) : 0, flip = Math.cos(m.v / 10) < 0;
         sortables.push({ y: m.y / U, fn: () => { fillR(c, X - 4, Y + 3, 9, 2, '#000', 0.5); drawSpr(raiderSpr('#5a5a52', fr, flip, false, false, false, false), X, Y + 4); } });
@@ -1813,7 +1815,7 @@ class Battle {
       } else if (m.k === 'crate') {
         sortables.push({ y: m.y / U, fn: () => drawSpr(crateSpr(false), X, Y + 3) });
         if (dme < 400) tag([X, Y - 12, `THE CRATE${m.v ? ` (${m.v})` : ''}`, '#ff9a5a']);
-        if (dme < 60 && self.s === 'in') tag([X, Y + 6, m.v ? 'STAND STILL: TAKE WHAT IS IN IT' : 'STAND STILL: LEAVE A RELIC OR MATERIAL', '#c8bca0']);
+        if (dme < 60 && self.s === 'in') tag([X, Y + 6, m.v ? 'STAND STILL: TAKE WHAT IS IN IT' : 'STAND STILL: LEAVE A RELIC OR MATERIAL', '#c8bca0'], true);
       } else if (m.k === 'remnant') {   // a thing the city kept: drawn small, a glint on it till your camera has logged it
         const r = L.REMNANTS.find(x => x.id === m.n); if (!r) continue;
         const logged = cityHas(r.id, self.side || side);
@@ -2174,7 +2176,7 @@ class Battle {
           const [mx, my] = at7;
           fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, wk < 30 && blink ? '#ff3a2a' : '#ff9a5a');
           fillR(c, mx - 2, my - 2, 1, 1, '#0b0a08'); fillR(c, mx + 2, my - 2, 1, 1, '#0b0a08'); fillR(c, mx - 1, my - 1, 3, 3, '#0b0a08'); fillR(c, mx - 2, my + 2, 1, 1, '#0b0a08'); fillR(c, mx + 2, my + 2, 1, 1, '#0b0a08');
-          edgeLabel(`YOUR WRECK ${Math.round(Math.hypot(wreck.x - self.x, wreck.y - self.y) / 100) * 100}M ${Math.floor(wk / 60)}:${String(Math.floor(wk % 60)).padStart(2, '0')}`, mx, my < LH / 2 ? my + 7 : my - 11, '#ff9a5a');
+          edgeLabel(`YOUR WRECK ${Math.round(Math.hypot(wreck.x - self.x, wreck.y - self.y) / 100) * 100}M ${clockOf(Math.floor(wk))}`, mx, my < LH / 2 ? my + 7 : my - 11, '#ff9a5a');
         }
       }
       // contracts: where your step is (the nearest, or every relay you still need), and every rig carrying cargo
@@ -2285,7 +2287,7 @@ class Battle {
     const [dirTxt, dirCol] = self.ext > 0 ? ['HOLD THE PAD!', '#8ce36a'] : isFull ? ['BAG FULL: GO TO A LIFT', blink ? '#ff9f1c' : '#ffd27a']
       : self.cp > 0 && draining && lj0 ? [`${lj0.goal === 'hold' ? 'BACK IN THE RING' : lj0.goal === 'scan' ? 'GET IT BACK IN FRAME' : 'GET BACK TO IT'}: ${self.cp}%`, blink ? '#ff9f1c' : '#ffd27a']
       : self.cp > 0 && cpLabel(launchedJob, self) ? [`${cpLabel(launchedJob, self)} ${self.cp}%`, '#7fe0ff']
-      : haulDue ? [`THE ${st.haulW ? 'WATER TRUCK' : 'COPPER CART'} SETS OUT IN ${Math.floor(haulDue / 60)}:${String(haulDue % 60).padStart(2, '0')}`, '#7fc8ff']
+      : haulDue ? [`THE ${st.haulW ? 'WATER TRUCK' : 'COPPER CART'} SETS OUT IN ${clockOf(haulDue)}`, '#7fc8ff']
       : pad && pad.call && padFar <= 900 ? [`LIFT CALLED ${padFar}M AWAY`, '#bff8ff']
       : launchedJob && launchedJob.contract && launchedJob.goal === 'fetch' && !jobDone && myCargo.includes(launchedJob.cargo) ? ['GET IT OUT: A GREEN PAD', '#7fe0ff']   // (got it: what's left is the lift)
       : firstRun() ? [launchedJob && launchedJob.type && launchedJob.type !== 'haul' && !jobDone ? 'DO THE MISSION, THEN A GREEN PAD' : 'LOOT, THEN A GREEN PAD', '#d8c8a8'] : ['', ''];

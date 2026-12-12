@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { schema, t } from '@colyseus/schema';
 import { EXTRACT, armorOf, weaponOf } from './world/index.js';
-import { BUILDS, PLATING, JOB_IDS, MOD_IDS, MOD_SLOTS, modKey, ENERGY_LEVELS, RIG_MOD_IDS, MAX_RIG_MODS, SENTRY_KINDS } from '../shared/sim.js';
+import { BUILDS, PLATING, JOB_IDS, MOD_IDS, MOD_SLOTS, modKey, ENERGY_LEVELS, RIG_MOD_IDS, MAX_RIG_MODS, SENTRY_KINDS, clamp } from '../shared/sim.js';
 
 // ---------- what every phone sees, kept in sync by Colyseus (only changes are sent) ----------
 export const Player = schema({
@@ -100,7 +100,7 @@ const PLAYER = {
   ammo: p => Math.max(0, p.ammo ?? 0), rl: p => { if (!(p.reloadT > 0)) return 0; const W = weaponOf(p); return W && W.reload ? Math.max(1, Math.min(100, Math.round(100 * (1 - p.reloadT / W.reload)))) : 0; },
   salvage: p => Math.min(65535, p.salvage || 0), cores: p => Math.min(255, p.cores || 0), relics: p => Math.min(255, (p.relics || []).length), mats: p => Math.min(255, (p.mats || []).length), ext: p => Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)),
   team: p => p.team || 0,
-  cargo: p => (p.cargo || []).join(','), cp: p => Math.max(0, Math.min(100, p.cp || 0)), cn: p => Math.min(255, p.cn || 0), ch: p => [...(p.cheld || [])].reduce((a, s) => a | (1 << (s.id & 7)), 0),
+  cargo: p => (p.cargo || []).join(','), cp: p => clamp(p.cp || 0, 0, 100), cn: p => Math.min(255, p.cn || 0), ch: p => { let a = 0; if (p.cheld) for (const s of p.cheld) a |= 1 << (s.id & 7); return a; },
   tk: p => !!p.cT, tx: p => (p.cT ? p.cT.x | 0 : 0), ty: p => (p.cT ? p.cT.y | 0 : 0),
 };
 const ITEM = { x: it => it.x | 0, y: it => it.y | 0, k: it => it.k, v: it => String(it.v), t: it => it.t || 1 };

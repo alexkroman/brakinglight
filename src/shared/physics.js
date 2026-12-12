@@ -43,23 +43,21 @@ export function makeWorld(walls) {
   }
   return {
     walls: ws, cells, minCx, minCy, cols, rows, stamp: 0,
-    drones: [], nextHandle: 0, owner: new Map(),
+    drones: [],
   };
 }
 
 export function addDrone(phys, x, y, who) {
   const col = {
-    handle: ++phys.nextHandle, x, y, r: RAIDER_R, who: who || null,
+    x, y, r: RAIDER_R, who: who || null,
     setTranslation(p) { this.x = p.x; this.y = p.y; },
   };
   phys.drones.push(col);
-  if (who) phys.owner.set(col.handle, who);
   return col;
 }
 
 export function removeDrone(phys, col) {
   col.gone = true;
-  phys.owner.delete(col.handle);
   const idx = phys.drones.indexOf(col);
   if (idx >= 0) phys.drones.splice(idx, 1);
 }

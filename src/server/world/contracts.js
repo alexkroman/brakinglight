@@ -39,6 +39,7 @@ export function makeContracts(ctx) {
   const { random } = ctx;
   const rand = (a, b) => a + random() * (b - a);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const pct = (v, of) => Math.min(100, Math.round(100 * v / of));   // a step's progress, as the phones show it
   let spots = null, ghost = null, hauler = null;
   const PLACE = { relay: 'A RELAY ROOM', pumps: 'A PUMP HOUSE', sheds: 'A MOTOR SHED', wreck: 'THE OLD FRAME', crate: 'THE CRATE' };
   const WARD_NAME = { relay: 'THE RELAY ROOM', pumps: 'THE PUMP HOUSE', sheds: 'THE MOTOR SHED' };
@@ -92,8 +93,7 @@ export function makeContracts(ctx) {
   // kind, a different few each city. They're picked by their own generator, seeded from the places above, so they
   // take nothing from the contracts' draws
   function remnantSpots() {
-    let a = (Math.round(spots.crate.y) * 7919 + Math.round(spots.wreck.x) * 104729 + Math.round(spots.wreck.y)) >>> 0;
-    const rnd = () => { a = (a + 0x6d2b79f5) >>> 0; let x = a; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+    const rnd = S.seeded((Math.round(spots.crate.y) * 7919 + Math.round(spots.wreck.x) * 104729 + Math.round(spots.wreck.y)) >>> 0);
     const half = ctx.half, out = [], taken = [spots.wreck, spots.crate, ...spots.relay, ...spots.pumps, ...spots.sheds];
     const pool = REMNANTS.map((r, i) => ({ r, i, o: rnd() })).sort((x, y) => x.o - y.o);
     for (const { r, i } of pool) {
@@ -232,7 +232,7 @@ export function makeContracts(ctx) {
     if (v && v.open) for (const p of ctx.field()) {
       const j = stepOf(p);
       if (!j || j.goal !== 'fetch' || j.at !== 'vault' || !j.cargo || p.cargo.includes(j.cargo) || dist(p, v) > CT.NEAR * 2 || ctx.blocked(p, v)) continue;
-      if (items.some(it => it.k === 'q' && it.v === j.cargo) || ctx.field().some(o => o.cargo && o.cargo.includes(j.cargo))) continue;
+      if (cargoOut(j.cargo)) continue;
       ctx.addItem(p.x, p.y, 'q', j.cargo);   // (at its feet: the vault's own front can be against a wall)
     }
   }
@@ -283,17 +283,17 @@ export function makeContracts(ctx) {
       p.cT = (j.at === 'sentry' || j.at === 'rig') && t && dist(p, t) < (j.at === 'rig' ? CT.TARGET_R.rig : CT.TARGET_R.sentry) ? t : null;
       if (j.unhurt && ctx.time() - p.hurtT < CT.UNHURT) p.cprog = 0;
       else if (t && dist(p, t) < scanR(j) && !ctx.blocked(p, t)) p.cprog += dt;
-      p.cp = Math.min(100, Math.round(100 * p.cprog / j.n));
+      p.cp = pct(p.cprog, j.n);
       if (p.cprog >= j.n) { met(p); if (j.at === 'warden' && t) ctx.repostWarden(t); }
     } else if (j.goal === 'escort' && !p.cmet) {   // n seconds near this run of the hauler (or this ward); it goes down or gets in, and the count starts over
       const h = guardOf(p, j);
       if (!h || p.cRun !== h.t0) { p.cprog = 0; p.cRun = h ? h.t0 : null; }
       if (h && dist(p, h) < (h.hauler ? CT.HAULER.escort : CT.WARD.near)) { p.cprog += dt; h.guardT = ctx.time(); }
-      p.cp = Math.min(100, Math.round(100 * p.cprog / j.n));
+      p.cp = pct(p.cprog, j.n);
       if (p.cprog >= j.n) met(p);
     } else if (j.goal === 'fetch' && j.at === 'ghost' && !p.cargo.includes(j.cargo)) {
       if (dist(p, ghost) < CT.NEAR + 10) p.cprog += dt; else p.cprog = Math.max(0, p.cprog - dt);
-      p.cp = Math.min(100, Math.round(100 * p.cprog / j.n));
+      p.cp = pct(p.cprog, j.n);
       if (p.cprog >= j.n) {
         if (roomFor(p, j.cargo)) { take(p, j.cargo); p.cprog = 0; p.cp = 0; }
         else if (ctx.time() - (p.fullT || -9) > 2) { p.fullT = ctx.time(); ctx.event(['p', p.id, 'BAG FULL: MAKE ROOM FOR THE RECORDER', '#ff9f1c']); }
@@ -309,7 +309,7 @@ export function makeContracts(ctx) {
         if (loud) { if (now - (r.guardT ?? -9) > 2) r.waveT = 0; r.guardT = now; r.name = WARD_NAME[j.at]; raid(r, now, loud); }
         if (p.cprog >= need) { p.cheld.add(r); p.cn = p.cheld.size; p.cprog = 0; p.holdAt = null; r.waveT = 0; ctx.event(['p', p.id, `${j.name} ${p.cheld.size}/${j.n}`, '#7fe0ff']); }
       } else if (p.holdAt) { p.cprog = Math.max(0, p.cprog - dt * CT.HOLD_DECAY); if (!p.cprog) p.holdAt = null; }
-      p.cp = p.holdAt ? Math.min(100, Math.round(100 * p.cprog / need)) : 0;
+      p.cp = p.holdAt ? pct(p.cprog, need) : 0;
       if (p.cheld.size >= j.n) met(p);
     } else if (j.goal === 'leave' && !p.cmet && p.cargo.includes(j.cargo)) {
       const at = nearest(p, listOf(j.at));   // (placing it is heard: the Seal knows where you're standing)
@@ -317,7 +317,7 @@ export function makeContracts(ctx) {
         if (j.clean && p.kills) { if (ctx.time() - (p.cleanT || -9) > 3) { p.cleanT = ctx.time(); ctx.event(['p', p.id, 'NOT WITH A RIG DOWN: THESSA ASKED', '#ff9a5a']); } }
         else { p.cprog += dt; if (Math.floor(p.cprog) !== Math.floor(p.cprog - dt)) ctx.noise(at, p); }
       } else p.cprog = Math.max(0, p.cprog - dt);
-      p.cp = Math.min(100, Math.round(100 * p.cprog / j.n));
+      p.cp = pct(p.cprog, j.n);
       if (p.cprog >= j.n) {
         p.cargo.splice(p.cargo.indexOf(j.cargo), 1);
         if (j.at === 'crate') put({ k: 'thread' }); else if (j.at === 'wreck') spots.wreck.cords++; else at.left = (at.left || 0) + 1;
@@ -338,7 +338,7 @@ export function makeContracts(ctx) {
     const top = c.held[c.held.length - 1];
     if (!top && !(p.mats || []).length && !p.relics.length) { p.crateT = 0; return; }
     if (top && top.k !== 'thread' && ctx.bagFree(p) < 1) { p.crateT = 0; return; }
-    p.crateT += dt; if (!j || p.cmet) p.cp = Math.min(100, Math.round(100 * p.crateT / CT.CRATE.time));
+    p.crateT += dt; if (!j || p.cmet) p.cp = pct(p.crateT, CT.CRATE.time);
     if (p.crateT < CT.CRATE.time) return;
     p.crateT = 0; p.cp = 0;
     if (top) {
@@ -371,7 +371,7 @@ export function makeContracts(ctx) {
   function opened(c, by) {
     const j = by && by.job;
     if (!spots || c !== spots.vault || !j || j.goal !== 'fetch' || j.at !== 'vault' || !j.cargo) return;
-    if (ctx.items().some(it => it.k === 'q' && it.v === j.cargo) || ctx.field().some(p => p.cargo && p.cargo.includes(j.cargo))) return;
+    if (cargoOut(j.cargo)) return;
     ctx.addItem(c.x, c.y + 26, 'q', j.cargo);
   }
   // the rig went down: its contract cargo falls with the rest of its load (what it carried in, too)
@@ -389,6 +389,8 @@ export function makeContracts(ctx) {
     }
   }
   const carrying = (p, v) => !!(p.cargo && p.cargo.includes(v));
+  // a piece of contract cargo is already out: lying loose somewhere, or in a rig's bag (so none more is shaken out)
+  const cargoOut = v => ctx.items().some(it => it.k === 'q' && it.v === v) || ctx.field().some(o => carrying(o, v));
   // what every phone sees of it all (state.marks): k the kind, n the name, v a number (the hauler's health, what the
   // crate holds, the cords on the frame, a carrier's id), on: busy (a relay held, the hauler under fire, the vault open)
   function marks() {

@@ -238,7 +238,7 @@ export function poles(pl) {
 }
 
 // what a Seal Core is worth in salvage, by the Workshop's own prices: the mean exchange rate of the sinks that ask for both
-export const coreValue = () => { const r = sinks().filter(s => s.cores).map(s => s.salvage / s.cores); return r.reduce((a, v) => a + v, 0) / r.length; };
+export const coreValue = () => { const r = sinks().filter(s => s.cores).map(s => s.salvage / s.cores); return stats.avg(r); };
 
 // what opening a crate and cracking a vault is worth on average (salvage, fenced gear and mods, named materials, cores,
 // relics as duplicates): a vault takes VAULT_TIME to crack instead of SEARCH_TIME, is loud, and is guarded

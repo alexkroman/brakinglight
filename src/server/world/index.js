@@ -8,7 +8,7 @@ import { T, CALL_ARM, SEARCH_TIME, SEARCH_R, PICKUP_R, GRAB, asBot, COLORS, BOT_
 import {
   STARTER, starterOf, sidearm, keepable, keepableTiers, LOOT, PAID,
   weaponOf, armorOf, moveStatsOf, better, betterMod,
-  bagRoom, bagFull, noRoomFor, shuffleBag, makeGrid, bagCapOf, bagUsed, freshRun,
+  bagRoom, bagFull, noRoomFor, shuffleBag, makeGrid, bagCapOf, bagUsed, freshRun, weighted,
 } from './helpers.js';
 import { init, getRecast, generateCityWalls, navGeometry } from './city.js';
 import { botProfile } from './ladder.js';
@@ -54,11 +54,11 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   for (const c of Object.values(KINDS)) if (c.double) c.double = { ...c.double, W: { ...c.W, dmg: c.W.dmg * c.double.dmg } };   // a lancer's second shot
   const classOf = t => (t.elite ? 'warden' : t.kind);   // a sentry's class (the Warden is an elite watcher)
   const cfgOf = t => (t.elite ? WARDEN : KINDS[t.kind] || KINDS.watcher);
-  const pickKind = (only = null) => { const ks = only || S.SENTRY_KINDS, tot = ks.reduce((a, k) => a + (KINDS[k].w || 0), 0); let x = random() * tot; for (const k of ks) if ((x -= KINDS[k].w || 0) < 0) return k; return ks[0]; };
-  let strikes = [], strikeN = 0;
+  const pickKind = (only = null) => weighted(only || S.SENTRY_KINDS, k => KINDS[k].w || 0, random);
+  let strikes = [], strikeN = 0;   // mortar shells on their way down: {x, y, t, r, dmg, own}
   let flares = [], drops = [], dropN = 0;   // flares fired lately ({x, y, t}), and drops on their way down ({x, y, at, to, pack})
   const FLARE = KINDS.watcher.flare;
-  const director = makeDirector(DIRECTOR);   // pacing (director.js)   // mortar shells on their way down: {x, y, t, r, dmg, own}
+  const director = makeDirector(DIRECTOR);   // pacing (director.js)
   const units = makeGrid(), crateGrid = makeGrid(), itemGrid = makeGrid(), noiseGrid = makeGrid();
   let itemGridVer = -1;
   const shift = () => Math.floor(time / T.SHIFT);   // the buyers' bounties change every SHIFT seconds
@@ -184,7 +184,6 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       navMesh = r.navMesh;
     }
     nav = new Recast.NavMeshQuery(navMesh);
-    if (crowd) crowd.destroy();
     crowd = makeCrowd(Recast, navMesh, { radius: RAIDER_R, speed: SPEED, filters: FILTERS, filterFor });
     filters = FILTERS.map(c => filterFor(Recast, c));
     areas = makeNavAreas(navMesh, nav, AVOID);
@@ -195,7 +194,6 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     return r.success ? r.path.map(c => ({ x: c.x, y: c.z })) : [];
   }
   function dropDrone(p) { if (p.col) { S.removeDrone(phys, p.col); p.col = null; } }
-  // a spot near (x, y) clear of walls by pad, inside the map
   // a random spot that can be walked to, about r round (x, y): a point on the navigation mesh, picked by the world's own
   // random numbers (Recast's generator is reseeded from them, so a seed still replays)
   function randomNear(x, y, r) {
@@ -206,6 +204,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     return freeSpot(x + rand(-r, r), y + rand(-r, r), 20);
   }
+  // a spot near (x, y) clear of walls by pad, inside the map
   function freeSpot(x, y, pad, rnd = random) {
     const lim = half - pad, cx = clamp(x, -lim, lim), cy = clamp(y, -lim, lim);
     if (!inWall(cx, cy, pad)) return { x: cx, y: cy };
@@ -316,8 +315,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (p.bot) {   // a bot stands in for a player some days into the game, with what they'd own (ladder.js)
       const pr = botProfile(random);
       Object.assign(p, { day: pr.day, build: pr.build, plate: pr.plate, bench: pr.bench, rigMods: pr.rigMods, perks: pr.perks, carry: pr.carry, carryTiers: pr.carryTiers, modPick: pr.modPick });
-      const ws = Object.entries(STYLES); let r = random() * ws.reduce((t, [, st]) => t + st.w, 0);
-      p.style = ws.find(([, st]) => (r -= st.w) < 0)?.[0] || ws[0][0];
+      p.style = weighted(Object.keys(STYLES), k => STYLES[k].w, random);
       const st = STYLES[p.style];
       p.born = time;
       p.calm = time + rand(...BOT_CALM) * st.calm; p.calmAt = null; p.calmBy = null; p.calmProg = false; p.greed = rand(...BOT_GREED) * (st.greed || 1) * (0.6 + 0.4 * Math.min(1, (pr.day - 1) / 29));   // a new player leaves with less; a veteran trusts its kit to carry a full bag
@@ -466,8 +464,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const all = [...S.bountiesOn(offerAt(), b.side), ...steps], fit = FIT[b.style] || {}, pull = tierPull(b.day);
     const offers = wardenOut() ? all : all.filter(o => !S.needsWarden(o));   // (nothing about the Warden while it's down)
     const w = offers.map(o => (o.contract ? T.BOT_CONTRACT : 1) * (fit[o.goal] || 1) * (pull[o.tier] ?? 1));
-    let r = random() * w.reduce((t, v) => t + v, 0);
-    return offers.find((o, i) => (r -= w[i]) < 0) || offers[0];
+    return weighted(offers, (o, i) => w[i], random);
   }
   function planFor(b) {
     const j = b.job, st = b.st = { ...(STYLES[b.style] || STYLES.looter) };
@@ -944,7 +941,6 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       return false;
     });
   }
-  // a mortar's shell: the spot shows to the phones near it, then it lands
   // a shell on its way to (x, y): the spot shows to the phones near it (a ring closing in), then it lands
   function strike(own, x, y, delay, r, dmg) {
     strikes.push({ id: ++strikeN, x, y, t0: time, t: time + delay, r, dmg: dmg * (own.sentry ? SEAL_DMG : DMG), own });
@@ -1672,7 +1668,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       const aa = a + rand(-spread, spread);
       events.push(['b', (p.x + Math.cos(aa) * 12) | 0, (p.y + Math.sin(aa) * 12) | 0, +aa.toFixed(3), W.speed, fly, p.id, sure ? 1 : 0]);
       bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg * (p.sentry ? SEAL_DMG : DMG), own: p, life: fly / W.speed, W,
-        bounce: W.bounce || 0, blast: W.blast || 0, pierce: typeof W.pierce === 'number' ? W.pierce : (W.pierce ? 1 : 0), drain: W.drain || 0, shred: W.shred || 1, crit: !!sure, hit: null, far: fly, banked: 0, thru: 0, cx });
+        bounce: W.bounce || 0, blast: W.blast || 0, pierce: W.pierce || 0, drain: W.drain || 0, shred: W.shred || 1, crit: !!sure, hit: null, far: fly, banked: 0, thru: 0, cx });
     }
     p.cool = 1 / W.rate; p.fired = true; p.recoilN = S.RECOIL;
     noise.push({ x: p.x, y: p.y, t: time, who: p });
