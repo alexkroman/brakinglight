@@ -8,7 +8,7 @@ import nipplejs from 'nipplejs';
 import * as S from '../shared/sim.js';
 import * as L from '../shared/lore.js';   // the world's words, from LORE.md
 import { clean, canvasText, fade, layText } from './render/font.js';
-import { SHAKE, SND, raiderSpr, sentrySpr, wardenSpr, crateSpr, vaultSpr, ITEMS, haulerSpr, relaySpr, frameSpr, remnantSpr } from './render/sprites.js';
+import { SHAKE, SND, raiderSpr, sentrySpr, wardenSpr, crateSpr, vaultSpr, ITEMS, haulerSpr, relaySpr, frameSpr, remnantSpr, lightPool } from './render/sprites.js';
 import { wallCanvas, groundCanvas } from './render/ruins.js';
 import { ZZFX, SFX, sfx } from './audio.js';
 const PX = 3;                                    // screen px per art pixel
@@ -1144,7 +1144,7 @@ class Battle {
     this.U = PX / zoom;
     const vc = document.createElement('canvas'); vc.width = this.LW; vc.height = this.LH;
     const vx = vc.getContext('2d'), vg = vx.createRadialGradient(this.LW / 2, this.LH / 2, Math.min(this.LW, this.LH) * 0.35, this.LW / 2, this.LH / 2, Math.max(this.LW, this.LH) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,0,0.55)'); vx.fillStyle = vg; vx.fillRect(0, 0, this.LW, this.LH);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(8,6,28,0.7)');   // (a deep navy edge: the city at night) vx.fillStyle = vg; vx.fillRect(0, 0, this.LW, this.LH);
     this.vignette = vc;
     if (sticks) sticks.place();
   }
@@ -1701,6 +1701,8 @@ class Battle {
     c.fillStyle = this.groundPat; c.fillRect(-ox, -oy, LW, LH);
     const vx0 = this.camX - (w / 2 + 40) * U / PX, vx1 = this.camX + (w / 2 + 40) * U / PX, vy0 = this.camY - (h / 2 + 40) * U / PX, vy1 = this.camY + (h / 2 + 40) * U / PX;
     this.drawDecor(c, vx0, vy0, vx1, vy1, U);
+    // the ground and its decor graded down into the cool and dark, under everything that stands on it (Dead Cells' look: bright figures on a moody floor)
+    c.globalCompositeOperation = 'multiply'; fillR(c, -ox, -oy, LW, LH, '#9c98c0'); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
     fillR(c, M0 - LW, M0 - LH, M1 - M0 + 2 * LW, LH, '#0c0804', 0.62);
     fillR(c, M0 - LW, M1, M1 - M0 + 2 * LW, LH, '#0c0804', 0.62);
     fillR(c, M0 - LW, M0, LW, M1 - M0, '#0c0804', 0.62);
@@ -1765,6 +1767,7 @@ class Battle {
     this.pickups(st, sp, self, now, c, drawSpr);
 
     // Y-sorted walls, crates, raiders & sentries
+    const pool = (col, r, X, Y) => { const lp = lightPool(col, r); c.globalCompositeOperation = 'lighter'; c.drawImage(lp, X - r, Y - r); c.globalCompositeOperation = 'source-over'; };
     const sortables = [];
     this.wallsIn(vx0, vy0, vx1, vy1, wl => { const o = this.wallPic(wl, U); sortables.push({ y: o.depth, fn: () => c.drawImage(o.c, o.x, o.y) }); });
     st.crates.forEach(cr => {
@@ -1847,6 +1850,7 @@ class Battle {
       const flip = moving ? (Math.abs(s.vx) > 0.05 ? s.vx < 0 : !!s.flip) : Math.cos(aim) < 0; s.flip = flip;
       const back = moving && s.vy < 0 && Math.abs(s.vy) > Math.abs(s.vx) * 1.2, gunBehind = back ? Math.sin(aim) > 0 : Math.sin(aim) < 0;
       const bob = p.side !== 'visitor' && (frame === 2 || frame === 4) ? 1 : 0;
+      pool(p.side === 'visitor' ? p.color : '#ffd8a0', 11, X, Y + 1);
       fillR(c, X - 4, Y + 3, 9, 2, '#000', 0.5);
       const spr = raiderSpr(p.color, frame, flip, p.hurt || now - (this.flashT[p.id] ?? -1e9) < 90, false, p.side === 'visitor', back);
       const heavy = (SHAKE[p.weapon] || 1) >= 4, shotAgo = now - (this.lastShot[p.id] ?? -1e9);
@@ -1874,6 +1878,7 @@ class Battle {
       const k = 's' + id, r = shown(q), s = this.seen[k] || (this.seen[k] = { rx: r.x, ry: r.y }); s.rx = r.x; s.ry = r.y;
       const o = (this.sobj ||= {})[k] || (this.sobj[k] = { id: k }); o.x = q.x; o.y = q.y; o.s = 'in'; o.a = q.a; o.ar = 0; sents.push(o);
       const sv = this.shoveAt(+id, now), X = Math.round(r.x / U) + (sv ? sv.x : 0), Y = Math.round(r.y / U) + (sv ? sv.y : 0), bob = Math.round(Math.sin(now / 300 + X) * 1), boss = !!q.e;
+      pool(q.on ? '#ff3a2a' : boss ? '#ff7a2a' : '#ff9f1c', boss ? 14 : 9, X, Y);
       fillR(c, X - (boss ? 6 : 4), Y + 3, boss ? 13 : 9, 2, '#000', 0.45);
       const hurt = q.hurt || now - (this.flashT[+id] ?? -1e9) < 90;
       const spr = boss ? wardenSpr(q.on, hurt) : sentrySpr(q.on, hurt, S.SENTRY_KINDS[q.k] || 'watcher');
