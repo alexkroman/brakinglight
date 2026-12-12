@@ -100,12 +100,12 @@ test('RECORD: every record mission takes its seconds in sight, no more, and only
     assert.ok(p.cmet && t >= m.n - 0.1 && t <= m.n + 0.5, `${m.id}: ${t.toFixed(1)} s in sight for ${m.n}`);
     assert.ok(p.jobDone && p.bounty === m.pay / 2, `${m.id}: half pays at once`);
   }
-  // a RECORD step on a kind of sentry: the phone is pointed at the nearest one, near enough; far off, it isn't
+  // a RECORD step on a kind of sentry: the phone is pointed at the nearest one, however far (else there's no telling where to go)
   const hm = of('record').find(m => m.at === 'sentry'), hp = go(w, hm), hound = w.sentries.find(s => s.state === 'in' && !s.elite && s.kind === hm.kind);
   run(w, 0.2, () => { holdFire(w); put(hp, hound, 900); });
   assert.ok(hp.cT && hp.cT.kind === hm.kind && Math.hypot(hp.cT.x - hp.x, hp.cT.y - hp.y) < 1000, `${hm.id}: 900 off, the phone points at the ${hm.kind}`);
   run(w, 0.2, () => { holdFire(w); put(hp, hound, 1e5); });
-  assert.ok(!hp.cT, `${hm.id}: nowhere near one, nothing to point at`);
+  assert.ok(hp.cT && hp.cT.kind === hm.kind, `${hm.id}: far off, the phone still points at the nearest ${hm.kind}`);
   // the threat: out of range it doesn't count; on an unhurt step a hit starts it over
   const g = go(w, of('record').find(m => m.at === 'ghost'));
   run(w, 3, () => put(g, C.ghost, 700));
