@@ -1,36 +1,67 @@
-// Palette-baked 8-bit sprites for rigs, Seal sentries, Wardens, crates, vaults, and loot items.
+// Palette-baked 16-bit sprites for rigs, Seal sentries, Wardens, crates, vaults, and loot items.
 import * as S from '../../shared/sim.js';
 import { hex } from './font.js';
 
 const { GEAR } = S;
 const cache = {};
 
-// Dead Cells' way with light: a warm key light from the upper left (baked into each palette's ramp), a cool rim light
-// catching the back (right) edge, and glowing parts (fx.glow: their palette letters) that spill light onto the armor
-// around them and haze the air just past it. fx.rim: the rim's colour, or none
+// 16-bit resolution: every sprite is drawn at HI times the art grid (a pixel half the size), from its art rows grown by
+// Scale2x (curves and diagonals come out smooth rather than as staircases), its outline thinned back to one fine pixel.
+// The lighting is then done at the fine grid, Dead Cells' way: a warm key light from the upper left (each palette's
+// ramp, dithered where two of its tones meet: fx.ramps), a lit top edge, a cool rim light down the back edge (fx.rim),
+// and glowing parts (fx.glow: their palette letters) that spill light onto the armor around them and haze the air.
+// A sprite canvas is HI times its art size: draw it at c.w by c.h art px
+export const HI = 2;
 const RIM = '#7fd8ff';
 const rgb = h => { const n = hex(h); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+function scale2x(rows) {
+  const H = rows.length, W = rows[0].length, at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? '.' : rows[y][x]), out = [];
+  for (let y = 0; y < H; y++) {
+    let r0 = '', r1 = '';
+    for (let x = 0; x < W; x++) {
+      const P = at(x, y), A = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1);
+      r0 += C === A && C !== D && A !== B ? A : P; r0 += A === B && A !== C && B !== D ? B : P;
+      r1 += D === C && D !== B && C !== A ? C : P; r1 += B === D && B !== A && D !== C ? D : P;
+    }
+    out.push(r0, r1);
+  }
+  return out;
+}
+// the outline's outer half goes: an ink pixel touching nothing but ink and air
+function thin(rows) {
+  const H = rows.length, W = rows[0].length, at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? '.' : rows[y][x]);
+  const inner = ch => ch !== '.' && ch !== 'k';
+  return rows.map((r, y) => [...r].map((ch, x) => (ch === 'k' && !inner(at(x - 1, y)) && !inner(at(x + 1, y)) && !inner(at(x, y - 1)) && !inner(at(x, y + 1))
+    && !inner(at(x - 1, y - 1)) && !inner(at(x + 1, y + 1)) && !inner(at(x + 1, y - 1)) && !inner(at(x - 1, y + 1)) ? '.' : ch)).join(''));
+}
+// where two tones of one ramp meet, a checkerboard row (or column) of each into the other
+function dither(rows, ramps) {
+  const H = rows.length, W = rows[0].length, out = rows.map(r => [...r]);
+  const near = (a, b) => a !== b && ramps.some(rp => { const i = rp.indexOf(a), j = rp.indexOf(b); return i >= 0 && j >= 0 && Math.abs(i - j) === 1; });
+  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W; x++) { const a = rows[y][x], b = rows[y + 1][x]; if (near(a, b) && (x + y) % 2) out[y][x] = b; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W - 1; x++) { const a = rows[y][x], b = rows[y][x + 1]; if (near(a, b) && (x + y) % 2) out[y][x + 1] = a; }
+  return out.map(r => r.join(''));
+}
 function light(g, rows, pal, fx, dir) {
   const W = rows[0].length, H = rows.length, img = g.getImageData(0, 0, W, H), d = img.data, src = new Uint8ClampedArray(d);
   const glow = fx.glow || '', at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? '.' : rows[y][x]);
-  const solid = ch => ch !== '.' && !!pal[ch];
+  const solid = ch => ch !== '.' && !!pal[ch], edge = ch => ch === 'k' || !solid(ch), body = ch => solid(ch) && ch !== 'k' && !glow.includes(ch);
   const tint = (i, [r, gg, b], t, a) => {
     if (src[i + 3]) { d[i] += (r - d[i]) * t; d[i + 1] += (gg - d[i + 1]) * t; d[i + 2] += (b - d[i + 2]) * t; }
     else if (a > d[i + 3]) { d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = a; }
   };
-  if (fx.rim) {   // the pixel just inside the outline on the side away from the light
-    const c = rgb(fx.rim);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const ch = at(x, y), n = at(x + dir, y);
-      if (solid(ch) && ch !== 'k' && !glow.includes(ch) && (n === 'k' || !solid(n))) tint((y * W + x) * 4, c, 0.4, 0);
-    }
+  const key = rgb('#fff0c8');
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const ch = at(x, y); if (!body(ch)) continue;
+    if (edge(at(x, y - 1))) tint((y * W + x) * 4, key, 0.35, 0);                                   // the lit top edge
+    if (fx.rim && edge(at(x + dir, y))) tint((y * W + x) * 4, rgb(fx.rim), 0.45, 0);                // the rim, one fine pixel
   }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {   // the glow's spill: onto the armor, and a haze in the air
     const ch = at(x, y); if (!glow.includes(ch) || !solid(ch)) continue;
     const c = rgb(pal[ch]);
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const X = x + dx, Y = y + dy, n = at(X, Y);
-      if ((dx || dy) && !glow.includes(n) && X >= 0 && Y >= 0 && X < W && Y < H) tint((Y * W + X) * 4, c, n === 'k' ? 0.55 : 0.3, 80);
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const X = x + dx, Y = y + dy, n = at(X, Y), far = Math.max(Math.abs(dx), Math.abs(dy));
+      if (far && !glow.includes(n) && X >= 0 && Y >= 0 && X < W && Y < H) tint((Y * W + X) * 4, c, (n === 'k' ? 0.4 : 0.22) / far, far > 1 ? 40 : 80);
     }
   }
   g.putImageData(img, 0, 0);
@@ -41,10 +72,13 @@ export function sprite(key, rows, pal, flip, fx) {
   if (cache[id]) return cache[id];
   if (typeof pal === 'function') pal = pal();
   if (flip) rows = rows.map(r => [...r].reverse().join(''));
-  const c = document.createElement('canvas'); c.width = rows[0].length; c.height = rows.length;
+  const pre = fx && fx.fine, w = rows[0].length / (pre ? HI : 1), h = rows.length / (pre ? HI : 1);   // (fx.fine: rows already drawn at the fine grid)
+  let fine = pre ? rows : thin(scale2x(rows));
+  if (fx && fx.ramps) fine = dither(fine, fx.ramps);
+  const c = document.createElement('canvas'); c.width = w * HI; c.height = h * HI; c.w = w; c.h = h;
   const g = c.getContext('2d', { willReadFrequently: true });
-  rows.forEach((r, y) => [...r].forEach((ch, x) => { if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); } }));
-  if (fx) light(g, rows, pal, fx, flip ? -1 : 1);
+  fine.forEach((r, y) => [...r].forEach((ch, x) => { if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); } }));
+  if (fx) light(g, fine, pal, fx, flip ? -1 : 1);
   c.key = id;
   return (cache[id] = c);
 }
@@ -59,26 +93,48 @@ const white = rows => Object.fromEntries([...new Set(rows.join(''))].filter(c =>
 
 // 16-bit rigs: a light-from-the-upper-left ramp on every surface (h highlight, a light, A mid, D shadow), the side's
 // colour in three tones on the shoulders or fins (t, s, S), and a lens that glows (e, E) with a white catchlight (W)
-const RAIDER = [
-  '....kkkkk....',
-  '...khhaaAk...',
-  '..khaaaaaAk..',
-  '..kaeEEeeAk..',
-  '..kAeeeeeDk..',
-  '...kDAADDk...',
-  '.kkkkmmmkkkk.',
-  'kttskhaAksSSk',
-  'ktsskaCAksSSk',
-  'kssSkAcDkSSSk',
-  '.kmkkADDkkmk.',
-];
-const RLEGS = [
-  ['..kaDk.kaDk..', '..kAmk.kAmk..', '..kaDk.kaDk..', '.kkAAk.kAAkk.', '.kkkkk.kkkkk.'],
-  ['..kaDk.kaDk..', '.kaDk...kaDk.', '.kAmk...kAmk.', 'kaDk.....kaDk', 'kkkk.....kkkk'],
-  ['..kaDk.kaDk..', '..kAmk.kAmk..', '..kaDk.kkkk..', '.kkAAk.......', '.kkkkk.......'],
-  ['..kaDk.kaDk..', '.kaDk...kaDk.', '.kAmk...kAmk.', 'kaDk.....kaDk', 'kkkk.....kkkk'],
-  ['..kaDk.kaDk..', '..kAmk.kAmk..', '..kkkk.kaDk..', '.......kAAkk.', '.......kkkkk.'],
-];
+// the human rig is drawn by hand at the fine grid (26 x 32): its left half, the right half mirrored one tone darker
+// (the light is from the left). A helmet with a visor slit and a catchlight, layered pauldrons in the side's colour,
+// a chest plate round a glowing core, jointed arms, armoured legs with knee pads and boots
+const DARKER = { h: 'a', a: 'A', A: 'D', t: 's', s: 'S', W: 'E' };
+const whole = half => half.map(l => l + [...l].reverse().map(ch => DARKER[ch] || ch).join(''));
+const RBODY = whole([
+  '.........kkkk',
+  '.......kkhhhh',
+  '......khhaaaa',
+  '.....khaaaaaa',
+  '.....khaaakkk',
+  '.....kaaakeWe',
+  '.....kaAAkeEE',
+  '.....kAAAAkkk',
+  '......kAADDDD',
+  '.......kkkmmm',
+  '.kkkkkk..kkkk',
+  'kthhhttk.khha',
+  'kthttsskkhaaa',
+  'ktttsssSkhaaa',
+  'ktsssssSkaaac',
+  'kSssssSSkaacC',
+  '.kSSSSSkkaaac',
+  '..kkkkk.kAAAA',
+  '..kaAk..kAAAA',
+  '..kAAk..kADDD',
+  '..kmmk..kmmmm',
+  '..kaAk...kkkk',
+]).map(r => r.replace('WE', 'ee'));
+const LEG = ['.....kAAAAkmm', '.....khaAAk..', '.....kaaADk..', '.....kmmmmk..', '.....ktttsk..', '.....kaAADk..', '.....kaAADk..', '....kkaAADkk.', '....khaaAADk.', '....kkkkkkkk.'];
+const BLANK = '.............';
+const slide = (rows, by) => rows.map((r, i) => { const n = by(i); return n ? r.slice(n) + '.'.repeat(n) : r; });
+const LEG_SPREAD = slide(LEG, i => (i < 3 ? 0 : i < 6 ? 1 : 2));
+const LEG_UP = [LEG[0], LEG[1], LEG[3], LEG[4], LEG[5], LEG[7], LEG[8], LEG[9], BLANK, BLANK];
+const HAND = ['..kmk', '..kkk'];
+const legs = (L, R) => L.map((l, i) => {
+  if (i < 2) l = HAND[i] + l.slice(5);
+  let r = R[i]; if (i < 2) r = HAND[i] + r.slice(5);
+  return l + [...r].reverse().map(ch => DARKER[ch] || ch).join('');
+});
+const RAIDER = RBODY;
+const RLEGS = [legs(LEG, LEG), legs(LEG_SPREAD, LEG_SPREAD), legs(LEG_UP, LEG), legs(LEG_SPREAD, LEG_SPREAD), legs(LEG, LEG_UP)];
 const VISITOR = [
   '....kkkkk....',
   '..kkhhaaAkk..',
@@ -108,14 +164,14 @@ for (const [k, g] of Object.entries(GEAR)) if (g.like && g.slot === 'weapon') { 
 
 export function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
   const v = (visitor ? 'v' : '') + (back ? 'b' : ''), rows = RROWS[v + frame];
-  if (hurt) return sprite('rh' + v + frame, rows, () => white(rows), flip);
+  if (hurt) return sprite('rh' + v + frame, rows, () => white(rows), flip, visitor ? null : { fine: true });
   return sprite('r' + v + color + frame + (auto ? 'a' : ''), rows, () => {
     const glow = auto ? '#ff3a2a' : mix(color, '#ffffff', 0.3);
     const tone = { s: color, t: warm(color, 0.45), S: deep(color, 0.5), e: mix(glow, '#000000', 0.1), E: warm(glow, 0.6), W: '#ffffff', c: glow, C: warm(glow, 0.65) };
     return visitor
       ? { k: '#070914', h: '#9fe0d8', a: '#3f7480', A: '#284860', D: '#1a2244', m: '#100f2a', ...tone }
       : { k: INK, h: '#fff4dc', a: '#cfc6bc', A: '#868aa4', D: '#454668', m: '#26244a', ...tone };
-  }, flip, { glow: 'EWC', rim: RIM });
+  }, flip, visitor ? { glow: 'EWC', rim: RIM, ramps: ['haAD', 'tsS'] } : { glow: 'EWC', rim: RIM, fine: true });
 }
 
 // the Seal's kinds, each its own shape so you know what you're up against: a watcher (the sentry), a low hound, a tall
@@ -130,7 +186,7 @@ const SENTRY_ROWS = {
 const SENTRY_TINT = { watcher: ['#e8b830', '#3a3530'], hound: ['#d86a2a', '#3a2820'], lancer: ['#c8d0dc', '#2c3038'], mortar: ['#8a9a4a', '#33361f'] };
 const lit = (ch, on) => ch === 'E' ? (on ? '#ff3a2a' : '#ff9f1c') : ch === 'W' ? (on ? '#ffd0c0' : '#fff0c0') : ch === 'L' ? '#5a1a10' : null;
 const paint = (y, b, on) => ({ k: INK, h: warm(y, 0.5), y, Y: deep(mix(y, b, 0.25), 0.3), b: deep(b, 0.35), m: '#34304e', L: lit('L'), E: lit('E', on), W: lit('W', on) });
-const SEAL_FX = { glow: 'EW', rim: RIM };
+const SEAL_FX = { glow: 'EW', rim: RIM, ramps: ['hyYb'] };
 export const sentrySpr = (on, hurt, kind = 'watcher') => {
   const rows = SENTRY_ROWS[kind] || SENTRY_ROWS.watcher, [y, b] = SENTRY_TINT[kind] || SENTRY_TINT.watcher;
   return sprite('sentry' + kind + (hurt ? 'h' : on ? 'o' : 'i'), rows, () => (hurt ? white(rows) : paint(y, b, on)), false, hurt ? null : SEAL_FX);
@@ -156,8 +212,8 @@ export const wardenSpr = (on, hurt) => sprite('warden' + (hurt ? 'h' : on ? 'o' 
 // a bevelled crate: lit lid, stencilled label, slats in shadow; open, its dark inside shows under the rim
 const CRATE = ['kkkkkkkkkkk', 'khhhhhhhhGk', 'khGGGGGGGgk', 'khGGyyyGGgk', 'kDkkkkkkkDk', 'khgGgggGgDk', 'khgGgggGgDk', 'kGgGgggGgDk', 'kkkkkkkkkkk'];
 const CRATE_OPEN = ['kkkkkkkkkkk', 'kGhhhhhhhGk', 'kdddddddddk', 'kdDdddddDdk', 'kdddddddddk', 'khgGgggGgDk', 'khgGgggGgDk', 'kGgGgggGgDk', 'kkkkkkkkkkk'];
-export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#b0b46a', G: '#6e7a44', g: '#4c5a40', D: '#2a3038', y: '#ffc840', d: '#140f22' }, false, { glow: 'y', rim: RIM });
-export const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#d0e8ff', G: '#6a86a8', g: '#3e5478', D: '#24284e', y: '#bfe8ff', d: '#0c0e24' }, false, { glow: 'y', rim: RIM });
+export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#b0b46a', G: '#6e7a44', g: '#4c5a40', D: '#2a3038', y: '#ffc840', d: '#140f22' }, false, { glow: 'y', rim: RIM, ramps: ['hGgD'] });
+export const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#d0e8ff', G: '#6a86a8', g: '#3e5478', D: '#24284e', y: '#bfe8ff', d: '#0c0e24' }, false, { glow: 'y', rim: RIM, ramps: ['hGgD'] });
 
 export const ITEMS = {
   r: () => sprite('relic', ['...k...', '..kWk..', '.kWwbk.', 'kWwBbBk', '.kbBBk.', '..kBk..', '...k...'], { k: INK, W: '#ffffff', w: '#cfe8ff', b: '#7fc8ff', B: '#3a6ac8' }, false, { glow: 'Ww' }),
@@ -210,7 +266,7 @@ export const haulerSpr = (water, hurt, flip) => {
   return sprite('haul' + water + hurt, rows, () => (hurt ? white(rows) : {
     k: INK, w: '#8a8070', W: '#d8ccb0', T: water ? '#3a6a8a' : '#a8641e', t: water ? '#7fc8ff' : '#e8a040',
     h: water ? '#c0e8ff' : '#ffd08a', D: water ? '#1e2c5a' : '#5a2a2a', m: '#1e1c34', o: '#5a5870',
-  }), flip, hurt ? null : { glow: 't', rim: RIM });
+  }), flip, hurt ? null : { glow: 't', rim: RIM, ramps: ['htTD'] });
 };
 export const relaySpr = on => sprite('relay' + on, ['...k...', '..kak..', '.kaWak.', '..kak..', '...k...', '..khk..', '..kAk..', '..khk..', '.khADk.', 'khAADDk', 'kkkkkkk'],
   { k: INK, a: on ? '#7fe0ff' : '#5a6a74', W: on ? '#ffffff' : '#8a9aa4', h: '#c8c4d0', A: '#767b94', D: '#3a3c5e' }, false, { glow: on ? 'aW' : '', rim: RIM });
@@ -229,18 +285,19 @@ const REMNANT = {
   ruins: [['.w.w.', 'wywyw', '.wgw.', '..g..', '.gg.g'], { w: '#dcdccc', y: '#c8d0a0', g: '#7a8a6a' }],                          // pale flowers
   yard: [['.kkkkk.', 'kaaaaak', 'kAaaaAk', 'kaaaaak', '.kkkkk.'], { k: INK, a: '#5e6a3c', A: '#7e8a54' }],                 // a sandbag
 };
-export const remnantSpr = kind => { const [rows, pal] = REMNANT[kind] || REMNANT.downtown; return sprite('remnant' + kind, rows, pal); };
+export const remnantSpr = kind => { const [rows, pal] = REMNANT[kind] || REMNANT.downtown; return sprite('remnant' + kind, rows, pal, false, { rim: RIM }); };
 
 // a pool of light on the ground, in bands as pixel art lights are (Dead Cells' glow): drawn additively under a rig or a
 // sentry in its lens's colour. r: its radius in art px
 export function lightPool(col, r) {
   const id = 'pool' + col + r; if (cache[id]) return cache[id];
-  const c = document.createElement('canvas'); c.width = c.height = r * 2 + 1;
-  const g = c.getContext('2d'), [R, G, B] = rgb(col);
-  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
-    const d = Math.hypot(x, y * 1.6) / r; if (d >= 1) continue;   // (squashed: it lies flat on the ground)
-    const band = Math.ceil((1 - d) * 3) / 3;                     // three steps, no smooth gradient
-    g.fillStyle = `rgba(${R},${G},${B},${(0.1 + 0.3 * band * band).toFixed(3)})`; g.fillRect(x + r, y + r, 1, 1);
+  const R = r * HI, c = document.createElement('canvas'); c.width = c.height = R * 2 + 1; c.w = c.h = (R * 2 + 1) / HI;
+  const g = c.getContext('2d'), [Rr, G, B] = rgb(col);
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+    const d = Math.hypot(x, y * 1.6) / R; if (d >= 1) continue;   // (squashed: it lies flat on the ground)
+    const t = (1 - d) * 4, band = Math.floor(t + ((x + y) & 1) * 0.5) / 4;   // four steps, dithered where they meet
+    if (band <= 0) continue;
+    g.fillStyle = `rgba(${Rr},${G},${B},${(0.08 + 0.3 * band * band).toFixed(3)})`; g.fillRect(x + R, y + R, 1, 1);
   }
   return (cache[id] = c);
 }

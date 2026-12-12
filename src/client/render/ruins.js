@@ -25,8 +25,9 @@ function bevel(g, W, H, F) {
   g.restore();
 }
 
-export function wallCanvas(w, U, districtOf) {
-  const W = Math.max(3, Math.round(w.w / U)), H = Math.max(3, Math.round(w.h / U)), F = { b: 6, w: 4, t: 3, s: 2, f: 3 }[w.k] || 2;
+// q: how many canvas px to an art px (the face's height is in art px)
+export function wallCanvas(w, U, districtOf, q = 1) {
+  const W = Math.max(3, Math.round(w.w / U)), H = Math.max(3, Math.round(w.h / U)), F = ({ b: 6, w: 4, t: 3, s: 2, f: 3 }[w.k] || 2) * q;
   const c = document.createElement('canvas'); c.width = W; c.height = H + F; c.F = F;
   const g = c.getContext('2d'), r = seeded(w.x * 7919 + w.y * 31), ri = (a, b) => Math.floor(a + r() * (b - a));
   const px = (x, y, col, ww = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
@@ -119,15 +120,15 @@ export function wallCanvas(w, U, districtOf) {
 // the ground, Dead Cells' way: dark and cool so what stands on it glows against it. Cold slate dirt in three tones,
 // warm rust patches where the light catches, cracks in deep violet, and vivid moss
 export function groundCanvas() {
-  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), r = seeded(1234), ri = (a, b) => Math.floor(a + r() * (b - a));
-  const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x & 63, y & 63, w, h); };
-  px(0, 0, '#2a2832', 64, 64);
-  for (let i = 0; i < 360; i++) px(ri(0, 64), ri(0, 64), r() < 0.5 ? '#32303a' : '#24222c');
-  for (let i = 0; i < 7; i++) { const x = ri(0, 60), y = ri(0, 60); for (let k = 0; k < 14; k++) px(x + ri(-4, 5), y + ri(-3, 4), r() < 0.5 ? '#4a3832' : '#5a4236', ri(1, 3), 1); }
-  for (let i = 0; i < 5; i++) { let x = ri(0, 64), y = ri(0, 64); for (let k = 0; k < ri(5, 14); k++) { px(x, y, '#15121e'); px(x + 1, y, '#3a3846'); x += ri(-1, 2); y += r() < 0.5 ? 1 : 0; } }
-  for (let i = 0; i < 6; i++) { const x = ri(0, 64), y = ri(0, 64); px(x, y, '#3e6a34'); px(x + 1, y - 1, '#6aa040'); if (r() < 0.5) px(x - 1, y, '#2c4a2c'); }
-  for (let i = 0; i < 10; i++) px(ri(0, 64), ri(0, 64), '#5a5866');
-  for (let x = 4; x < 60; x += 12) px(x, 31, '#6a5a44', 6, 1);
+  const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x & 127, y & 127, w, h); };
+  px(0, 0, '#2a2832', 128, 128);
+  for (let i = 0; i < 1600; i++) px(ri(0, 128), ri(0, 128), r() < 0.5 ? '#32303a' : '#24222c');
+  for (let i = 0; i < 26; i++) { const x = ri(0, 124), y = ri(0, 124); for (let k = 0; k < 14; k++) px(x + ri(-4, 5), y + ri(-3, 4), r() < 0.5 ? '#4a3832' : '#5a4236', ri(1, 3), 1); }
+  for (let i = 0; i < 18; i++) { let x = ri(0, 128), y = ri(0, 128); for (let k = 0; k < ri(5, 14); k++) { px(x, y, '#15121e'); px(x + 1, y, '#3a3846'); x += ri(-1, 2); y += r() < 0.5 ? 1 : 0; } }
+  for (let i = 0; i < 30; i++) { const x = ri(0, 128), y = ri(0, 128); px(x, y, '#3e6a34'); px(x + 1, y - 1, '#6aa040'); if (r() < 0.5) px(x - 1, y, '#2c4a2c'); }
+  for (let i = 0; i < 40; i++) px(ri(0, 128), ri(0, 128), '#5a5866');
+  for (let x = 8; x < 120; x += 24) px(x, 63, '#6a5a44', 12, 2);
   return c;
 }

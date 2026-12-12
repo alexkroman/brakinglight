@@ -1,6 +1,8 @@
 // Braking Light client: a Canvas 2D renderer drawing the open world that Colyseus keeps in sync with the server,
 // with a lit-html HUD/UI and nipplejs touch sticks. Every sprite is built from strings of palette letters
-// at 1/PX resolution, scaled up pixelated so one art pixel is PX screen pixels.
+// at 1/PX resolution, scaled up pixelated so one art pixel is PX screen pixels. The canvas itself is HI times that
+// (16-bit resolution): positions, text and the HUD stay on the art grid, while sprites, walls and the ground are drawn
+// at the fine one, a pixel PX / HI screen px across.
 import { Client } from '@colyseus/sdk';
 import { Predict } from '@colyseus/sdk/predict';
 import { html, render, nothing } from 'lit-html';
@@ -8,7 +10,7 @@ import nipplejs from 'nipplejs';
 import * as S from '../shared/sim.js';
 import * as L from '../shared/lore.js';   // the world's words, from LORE.md
 import { clean, canvasText, fade, layText } from './render/font.js';
-import { SHAKE, SND, raiderSpr, sentrySpr, wardenSpr, crateSpr, vaultSpr, ITEMS, haulerSpr, relaySpr, frameSpr, remnantSpr, lightPool } from './render/sprites.js';
+import { SHAKE, SND, raiderSpr, sentrySpr, wardenSpr, crateSpr, vaultSpr, ITEMS, haulerSpr, relaySpr, frameSpr, remnantSpr, lightPool, HI } from './render/sprites.js';
 import { wallCanvas, groundCanvas } from './render/ruins.js';
 import { ZZFX, SFX, sfx } from './audio.js';
 const PX = 3;                                    // screen px per art pixel
@@ -26,8 +28,9 @@ const rng = S.seeded;
 // the title on the join screen
 (function drawTitle() {
   const t = document.getElementById('title'), g = t.getContext('2d');
-  t.width = 96; t.height = 22; t.style.width = '192px'; t.style.height = '44px';
-  g.drawImage(raiderSpr('#ff5c5c', 0, false), 2, 7); g.drawImage(raiderSpr('#3ddbd9', 0, true, false, false, true), 83, 7);   // a human drone and a Visitor's
+  t.width = 96 * HI; t.height = 22 * HI; t.style.width = '192px'; t.style.height = '44px'; g.scale(HI, HI);
+  const put = (s, x, y) => g.drawImage(s, x, y, s.w, s.h);
+  put(raiderSpr('#ff5c5c', 0, false), 1, 6); put(raiderSpr('#3ddbd9', 0, true, false, false, true), 82, 6);   // a human drone and a Visitor's
   canvasText(g, 'BRAKING LIGHT', 48, 6, 1, '#e8b830', 'center', '#2a1004');
   g.fillStyle = '#c8641e'; g.fillRect(23, 14, 50, 1);
 })();
@@ -1102,6 +1105,7 @@ class Battle {
     parent.appendChild(this.miniCanvas);
     this.mctx = this.miniCanvas.getContext('2d', { alpha: false });
     this.groundPat = this.ctx.createPattern(groundCanvas(), 'repeat');
+    if (this.groundPat.setTransform) this.groundPat.setTransform(new DOMMatrix().scale(1 / HI));   // (a texel is a fine pixel)
     this.wallU = 0; this.wallGrid = null; this.wallPics = new Map(); this.decorChunks = new Map(); this.miniBg = null;
     this.camX = 0; this.camY = 0; this.camSet = false; this.now = performance.now(); this.lastT = this.now;
     this.seen = {}; this.shots = []; this.rings = []; this.decals = []; this.casings = [];
@@ -1138,7 +1142,7 @@ class Battle {
     const w = screenW(), h = screenH();
     this.w = w; this.h = h;
     this.LW = Math.ceil(w / PX); this.LH = Math.ceil(h / PX);
-    this.canvas.width = this.LW; this.canvas.height = this.LH;
+    this.canvas.width = this.LW * HI; this.canvas.height = this.LH * HI;
     this.ctx.imageSmoothingEnabled = false;
     const zoom = Math.min(w, h) / S.VIEW.short;
     this.U = PX / zoom;
@@ -1516,8 +1520,8 @@ class Battle {
   wallPic(wl, U) {
     let o = this.wallPics.get(wl);
     if (!o) {
-      const c = wallCanvas(wl, U, districtOf);
-      o = { c, x: Math.round(wl.x / U), y: Math.round(wl.y / U) - c.F, depth: (wl.y + wl.h) / U };
+      const c = wallCanvas(wl, U / HI, districtOf, HI);
+      o = { c, x: Math.round(wl.x / U), y: Math.round(wl.y / U) - c.F / HI, w: c.width / HI, h: c.height / HI, depth: (wl.y + wl.h) / U };
       this.wallPics.set(wl, o);
       if (this.wallPics.size > 1500) this.wallPics.delete(this.wallPics.keys().next().value);   // the oldest goes
     }
@@ -1692,6 +1696,7 @@ class Battle {
     { const s = pos(self); selfAt.x = w / 2 + (s.rx - this.camX) / U * PX; selfAt.y = h / 2 + (s.ry - this.camY) / U * PX; }
     const blink = Math.floor(now / 250) % 2 === 0;
     const c = this.ctx;
+    c.setTransform(HI, 0, 0, HI, 0, 0); c.imageSmoothingEnabled = false;   // (everything below is in art px; the canvas is HI times finer)
     const labels = [], lab = (x, y, t, col, pri, once) => labels.push([x + ox, y + oy, t, col, pri, once]);   // (world text, to screen: laid out together at the end, layText)
     const blocks = [];   // what world text keeps off (screen art px): rigs' health bars, edge markers, the HUD
     c.save(); c.translate(ox, oy);
@@ -1741,9 +1746,9 @@ class Battle {
     let near = null, nd = 130;
     const sp = pos(self);
     st.items.forEach((it, id) => { const d = Math.hypot(it.x - sp.rx, it.y - sp.ry); if ((it.k === 'g' || it.k === 'd') && d > REACH && d < nd) { nd = d; near = id; } });
-    const drawSpr = (spr, x, y, a = 1) => { c.globalAlpha = a; c.drawImage(spr, x - Math.round(spr.width / 2), y - spr.height); c.globalAlpha = 1; };
+    const drawSpr = (spr, x, y, a = 1) => { c.globalAlpha = a; c.drawImage(spr, x - Math.round(spr.w / 2), y - spr.h, spr.w, spr.h); c.globalAlpha = 1; };
     // the frame or two right after a hit: flattened and wider, standing on the same feet
-    const drawSquash = (spr, x, y) => { const w2 = spr.width + 2, h2 = spr.height - 2; c.drawImage(spr, x - Math.round(w2 / 2), y - h2, w2, h2); };
+    const drawSquash = (spr, x, y) => { const w2 = spr.w + 2, h2 = spr.h - 2; c.drawImage(spr, x - Math.round(w2 / 2), y - h2, w2, h2); };
     st.items.forEach((it, id) => {
       const pl = this.magnet(it, sp, self), X = P(it.x) + pl.x, Y0 = P(it.y) + pl.y, Y = Y0 + Math.round(Math.sin(now / 250 + it.x) * 0.8);
       fillR(c, X - 3, Y0 + 1, 7, 1, '#000', 0.45);
@@ -1767,9 +1772,9 @@ class Battle {
     this.pickups(st, sp, self, now, c, drawSpr);
 
     // Y-sorted walls, crates, raiders & sentries
-    const pool = (col, r, X, Y) => { const lp = lightPool(col, r); c.globalCompositeOperation = 'lighter'; c.drawImage(lp, X - r, Y - r); c.globalCompositeOperation = 'source-over'; };
+    const pool = (col, r, X, Y) => { const lp = lightPool(col, r); c.globalCompositeOperation = 'lighter'; c.drawImage(lp, X - lp.w / 2, Y - lp.h / 2, lp.w, lp.h); c.globalCompositeOperation = 'source-over'; };
     const sortables = [];
-    this.wallsIn(vx0, vy0, vx1, vy1, wl => { const o = this.wallPic(wl, U); sortables.push({ y: o.depth, fn: () => c.drawImage(o.c, o.x, o.y) }); });
+    this.wallsIn(vx0, vy0, vx1, vy1, wl => { const o = this.wallPic(wl, U); sortables.push({ y: o.depth, fn: () => c.drawImage(o.c, o.x, o.y, o.w, o.h) }); });
     st.crates.forEach(cr => {
       const cs = (cr.v ? vaultSpr : crateSpr)(cr.open);
       sortables.push({ y: cr.y / U, fn: () => drawSpr(cs, P(cr.x), P(cr.y) + 3) });
@@ -1930,7 +1935,7 @@ class Battle {
         for (const da of arms) for (let i = 6; i < L; i += f > 0.5 || arms.length > 1 ? (arms.length > 3 ? 3 : 1) : 2) c.fillRect(Math.round(X + Math.cos(q.a + da) * i), Math.round(Y - 5 + bob + Math.sin(q.a + da) * i), 1, 1);
         c.globalAlpha = 1;
       }
-      const top = Y - 1 - (boss ? wardenSpr(q.on, false) : sentrySpr(q.on, false, kind)).height;   // (the bar and label sit over each kind's own head)
+      const top = Y - 1 - (boss ? wardenSpr(q.on, false) : sentrySpr(q.on, false, kind)).h;   // (the bar and label sit over each kind's own head)
       if (flaring) lab(X, Y - 30 + bob, 'FLARE!', Math.floor(now / 120) % 2 ? '#ff3a2a' : '#ffffff', 90);
       lab(X, top - (boss ? 11 : 9) + bob, boss ? (q.name || 'WARDEN') : S.SENTRY_LABEL[kind], boss ? (q.on ? '#ff5a3a' : '#ffbf3f') : (q.on ? '#ff7a5a' : '#e8b830'), boss ? 85 : (q.on ? 80 : 35) - Math.min(9, Math.hypot(q.x - sp.rx, q.y - sp.ry) / 100), boss ? null : `k${kind}${q.on ? 1 : 0}`);   // (one label a kind, the nearest: a pack all saying SENTRY is noise)
       const hpMax = q.hpMax || 280;
