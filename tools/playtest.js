@@ -74,7 +74,7 @@ function buildMap(city, size, walls) {
   for (let i = 0; i < n; i++) solid[i] = solid[(n - 1) * n + i] = solid[i * n] = solid[i * n + n - 1] = 1;
   return (mapOf = { city, size, half, n, solid });
 }
-const cellOf = (m, x, y) => [Math.max(0, Math.min(m.n - 1, Math.floor((x + m.half) / CELL))), Math.max(0, Math.min(m.n - 1, Math.floor((y + m.half) / CELL)))];
+const cellOf = (m, x, y) => [S.clamp(Math.floor((x + m.half) / CELL), 0, m.n - 1), S.clamp(Math.floor((y + m.half) / CELL), 0, m.n - 1)];
 const centre = (m, cx, cy) => ({ x: (cx + 0.5) * CELL - m.half, y: (cy + 0.5) * CELL - m.half });
 function freeNear(m, cx, cy) {   // the nearest open cell (a crate stands against a wall: its own cell is in the wall's margin)
   if (!m.solid[cy * m.n + cx]) return [cx, cy];
@@ -276,7 +276,7 @@ async function phone(browser, n, results, server) {
       }
       if (!g) {   // nothing in sight: a far point of the city (a new one now and then)
         if (!goal || !goal.wander || d2(goal) < 60 || Date.now() - goalT > 45000) {
-          const lim = map.half * 0.85, a = Math.random() * Math.PI * 2, far = 500 + Math.random() * 1000, c = v => Math.max(-lim, Math.min(lim, v));
+          const lim = map.half * 0.85, a = Math.random() * Math.PI * 2, far = 500 + Math.random() * 1000, c = v => S.clamp(v, -lim, lim);
           goal = { id: 'w' + i, wander: 1, x: c(r.x + Math.cos(a) * far), y: c(r.y + Math.sin(a) * far) }; goalT = Date.now(); pathTo = null;
         }
         g = goal;

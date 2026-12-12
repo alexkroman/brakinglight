@@ -155,6 +155,10 @@ export const RECOIL = 6;           // steps (0.2 s): counted in whole steps so t
 
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+// a contract step's place (its at) -> the kind of mark (state.marks k) that stands there
+export const STEP_MARK = { ghost: 'ghost', vault: 'vault', pumps: 'pump', sheds: 'shed', relay: 'relay', wreck: 'wreck', crate: 'crate', hauler: 'hauler' };
+export const HOLD_R = 100;   // how near a hold, a delivery (or a guard setting a site running) has to stand to start
+
 // a small seeded PRNG (mulberry32), shared by the server, client, and balance tool
 export const seeded = seed => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -164,7 +168,7 @@ export const seeded = seed => () => {
 };
 
 // aim & hit constants shared between physics, gear, and client HUD
-export const FACE_MIN = 0.35;
+const FACE_MIN = 0.35;
 export const AIM_HOLD = 0.5;   // after you let go of the aim stick, the gun keeps that aim this long before turning back to your walk
 export const faceOf = (dx, dy, prev) => (Math.hypot(dx, dy) >= FACE_MIN ? Math.atan2(dy, dx) : prev);
 export const REACH = 400;

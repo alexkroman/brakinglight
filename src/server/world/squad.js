@@ -7,7 +7,7 @@
 //
 // facts: pinned, flanked, shelled, cut, safe (all booleans); the goal facts: down (the rig), safe (the squad)
 // crew: what the squad has to work with: { size, gunners, hounds, mortars, runner, hurt }
-export const ACTIONS = [
+const ACTIONS = [
   { name: 'pin', role: 'pin', can: c => c.gunners > 0, pre: {}, post: { pinned: true }, cost: 1 },
   { name: 'shell', role: 'shell', can: c => c.mortars > 0, pre: {}, post: { shelled: true }, cost: 1 },
   { name: 'flank', role: 'flank', can: c => c.size - c.mortars >= 2, pre: { pinned: true }, post: { flanked: true }, cost: 2 },

@@ -55,20 +55,7 @@ export const weaponOf = p => {
     p._wKey = 'ok';
     const tiered = S.gearStats(p.kit.weapon, wt) || GEAR[p.kit.weapon];
     const base = S.weaponStats(tiered, p.kit.mods);
-    const b = BUILDS[p.build], me = p.rigModFx;
-    if (!base || ((!b || (!b.rangeMult && !b.speedMult && !b.blastMult && !b.shredBonus && !b.reload)) && (!me || (me.mag === 1 && me.reload === 1 && !me.shred)))) {
-      p._w = base;
-    } else {
-      p._w = {
-        ...base,
-        range: b && b.rangeMult ? Math.min(S.REACH, Math.round(base.range * b.rangeMult)) : base.range,
-        speed: b && b.speedMult ? Math.round(base.speed * b.speedMult) : base.speed,
-        blast: base.blast && b && b.blastMult ? Math.round(base.blast * b.blastMult) : base.blast,
-        shred: (base.shred || 1) + ((b && b.shredBonus) || 0) + ((me && me.shred) || 0),
-        mag: base.mag && me && me.mag !== 1 ? Math.max(1, Math.round(base.mag * me.mag)) : base.mag,
-        reload: base.reload && ((b && b.reload) || (me && me.reload !== 1)) ? +(base.reload * ((b && b.reload) || 1) * ((me && me.reload) || 1)).toFixed(2) : base.reload,
-      };
-    }
+    p._w = S.rigWeapon(base, BUILDS[p.build], p.rigModFx);
   }
   return p._w;
 };
@@ -82,10 +69,7 @@ export function moveStatsOf(p) {
     p._msKey = 'ok';
     const W = weaponOf(p);
     const b = BUILDS[p.build], me = p.rigModFx;
-    const move = ((W || {}).move || 0) + ((S.gearStats(p.kit.armor, at) || {}).move || 0) + ((GEAR[p.kit.gadget] || {}).move || 0)
-      + (b && b.move ? b.move : 0) + (me ? me.move : 0);
-    let kick = (W || {}).kick || 1;
-    if (b && b.kickBonus) kick = Math.min(1, kick + (1 - kick) * b.kickBonus);
+    const { move, kick } = S.moveKick(W, S.gearStats(p.kit.armor, at), p.kit.gadget, b, me);
     p._ms = { base: SPEED * (1 + move), kick, regen: S.regenOf(p.kit, gt, p.build, at), arMax: armorOf(p) };
   }
   return p._ms;
@@ -112,6 +96,11 @@ export const bagFull = p => bagUsed(p) >= bagCapOf(p);
 // a relic or a named material takes a whole slot; salvage stacks into whatever room is left
 export const noRoomFor = (p, k) => ((k === 'r' || k === 'm') && bagFull(p)) || (k === 's' && !bagRoom(p));
 
+// one of list, drawn in proportion to wOf(item, i), with a single draw (so a seed replays); or (rounding) none: fallback
+export function weighted(list, wOf, rnd, fallback = list[0]) {
+  let r = rnd() * list.reduce((t, v, i) => t + wOf(v, i), 0);
+  return list.find((v, i) => (r -= wOf(v, i)) < 0) ?? fallback;
+}
 // Fisher-Yates, in place
 export function shuffle(a, rnd) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
