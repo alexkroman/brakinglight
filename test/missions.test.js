@@ -77,6 +77,12 @@ test('RETRIEVE: every retrieve mission is got and carried out, and what you carr
   assert.ok(!c.cargo.includes(m.cargo), 'a rig on another job leaves it lying');
   run(w, 0.5, () => put(b, fell));
   assert.ok(b.cargo.includes(m.cargo), 'a rig on the same one takes it');
+  // Carrow Savings cracked by someone else first: the rig after its document finds it in the open vault
+  const mv = of('retrieve').find(x => x.at === 'vault'), d = go(w, mv), v = C.spots.vault;
+  v.open = false; w.openCrate(v, c); w.update();
+  assert.ok(v.open && !w.items.some(i => i.k === 'q' && i.v === mv.cargo), 'a rig on another job cracks the vault: nothing of the contract in it yet');
+  run(w, 3, () => put(d, v, 30));
+  assert.ok(d.cargo.includes(mv.cargo), `${mv.id}: at the cracked vault, what it's after is there`);
   w.dispose();
 });
 
@@ -94,6 +100,12 @@ test('RECORD: every record mission takes its seconds in sight, no more, and only
     assert.ok(p.cmet && t >= m.n - 0.1 && t <= m.n + 0.5, `${m.id}: ${t.toFixed(1)} s in sight for ${m.n}`);
     assert.ok(p.jobDone && p.bounty === m.pay / 2, `${m.id}: half pays at once`);
   }
+  // a RECORD step on a kind of sentry: the phone is pointed at the nearest one, near enough; far off, it isn't
+  const hm = of('record').find(m => m.at === 'sentry'), hp = go(w, hm), hound = w.sentries.find(s => s.state === 'in' && !s.elite && s.kind === hm.kind);
+  run(w, 0.2, () => { holdFire(w); put(hp, hound, 900); });
+  assert.ok(hp.cT && hp.cT.kind === hm.kind && Math.hypot(hp.cT.x - hp.x, hp.cT.y - hp.y) < 1000, `${hm.id}: 900 off, the phone points at the ${hm.kind}`);
+  run(w, 0.2, () => { holdFire(w); put(hp, hound, 1e5); });
+  assert.ok(!hp.cT, `${hm.id}: nowhere near one, nothing to point at`);
   // the threat: out of range it doesn't count; on an unhurt step a hit starts it over
   const g = go(w, of('record').find(m => m.at === 'ghost'));
   run(w, 3, () => put(g, C.ghost, 700));
@@ -139,6 +151,25 @@ test('HOLD: every hold mission takes its seconds at each place, and holding is s
   w.dispose();
 });
 
+test('HOLD: a pump house hold starts from a step off, keeps counting while you dodge, and the Seal sends packs at it', () => {
+  const w = world({ seed: 42, withSeal: true }), C = w.contracts, m = S.contractStep('meters'), p = go(w, m), [a, b] = C.spots.pumps;
+  assert.ok(m.t >= 15, `the water table is a long hold (${m.t} s)`);
+  const ids = new Set(w.sentries.map(s => s.id));
+  run(w, 1, () => { holdFire(w); put(p, a, 90, 0); });
+  assert.ok(p.cprog > 0.8, 'standing 90 off the pump house starts the hold');
+  run(w, 2, () => { holdFire(w); put(p, a, 0, 140); });
+  assert.ok(p.cprog > 2.5, 'drifting out to 140 while dodging keeps it counting');
+  const was = p.cprog; run(w, 1, () => { holdFire(w); put(p, a, 400, 0); });
+  assert.ok(p.cprog > 0 && p.cprog < was, `stepping right off drains it, slowly (${was.toFixed(1)} -> ${p.cprog.toFixed(1)})`);
+  run(w, m.t, () => { holdFire(w); put(p, a, 40, 0); });
+  assert.ok(p.cn === 1, 'the first pump house is held');
+  assert.ok(w.sentries.some(s => !ids.has(s.id) && s.raid === a), 'the Seal sent a pack at the pump house');
+  assert.ok(p.cheld.has(a) && Number.isInteger(a.id) && w.marks.some(x => x.k === 'pump' && x.v === a.id && x.x === a.x), 'the held pump house has an id its mark carries, so the phone can point at the next one');
+  run(w, m.t + 1, () => { holdFire(w); put(p, b, 40, 0); });
+  assert.ok(p.cmet, 'the second pump house finishes it');
+  w.dispose();
+});
+
 test('DELIVER: every deliver mission goes in carried and is left in its seconds, and the load can be lost', () => {
   const w = world({ seed: 43 }), C = w.contracts;
   for (const m of of('deliver')) {
@@ -159,7 +190,7 @@ test('DELIVER: every deliver mission goes in carried and is left in its seconds,
   w.dispose();
 });
 
-test('GUARD: every guard mission is 30 s by the thing, and the Seal comes for it', () => {
+test('GUARD: every guard mission takes its seconds by the thing, and the Seal comes for it', () => {
   const w = world({ seed: 44 }), C = w.contracts;
   for (const m of of('guard')) {
     const p = go(w, m);
@@ -179,13 +210,21 @@ test('GUARD: every guard mission is 30 s by the thing, and the Seal comes for it
   const ward = site.ward;
   assert.ok(s.sentries.some(t => t.raid === ward), 'the Seal sends a pack at the running site');
   assert.ok(ward.hp < ward.hpMax || !ward.on, `and wears it down (${Math.round(ward.hp)} of ${ward.hpMax})`);
+  const guarding = p.cWard === ward;
   if (ward.on) CS.hurtHauler(ward, 1e5, s.sentries.find(t => t.raid === ward));
+  assert.ok(!guarding || s.events.some(e => e[0] === 'w' && e[1] === p.id), 'its guard is told it was wrecked');
   s.update();
   assert.ok(!ward.on && p.cprog < 0.05 && !p.cmet, 'wrecked, the count starts over');
   const q = go(s, m), site2 = CS.spots.pumps[1];
   run(s, 1, () => put(q, site2));
   run(s, 22, () => put(q, site2, 2000));
   assert.ok(!site2.ward.on, 'left with no guard, a site stops');
+  // the hauler: while none is on the road, how long till the next one sets out (for the phone of a rig waiting to guard it)
+  if (CS.hauler.on) CS.hurtHauler(CS.hauler, 1e5, null);
+  CS.hauler.nextT = s.time + 42;
+  assert.ok(Math.abs(CS.haulIn - 42) <= 1, `the next hauler is ${CS.haulIn} s off`);
+  CS.hauler.nextT = s.time; s.update();
+  assert.ok(CS.hauler.on && CS.haulIn === 0, 'on the road: nothing to count down');
   s.dispose();
 });
 
@@ -264,5 +303,13 @@ test("a part carried for one person's errand is spoken for, and a favor carried 
     const m = S.contractStep(id), p = go(w, m);
     assert.ok(p.cargo.includes(m.cargo) && S.CARGO[m.cargo].quiet && !w.marks.some(k => k.k === 'cargo' && k.v === p.id), `${id}: the ${m.cargo} is carried, and not on the map`);
   }
+  w.dispose();
+});
+
+test("a shot that lands after its shooter went down still names it, not THE CITY", () => {
+  const w = world({ seed: 3 }), a = go(w, S.bountyById('water'), 'human'), b = go(w, S.bountyById('air'), 'visitor');
+  w.damageRaider(a, 999, b);   // (a is down: its last shot is still in the air)
+  w.damageRaider(b, 999, null, 1, a);
+  assert.ok(b.state === 'dead' && b.killer === a.name, `downed by ${b.killer}`);
   w.dispose();
 });

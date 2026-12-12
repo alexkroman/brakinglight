@@ -19,14 +19,19 @@ export const CT = {
   SCAN_R: 320,          // how near a scan has to be (in sight, too)
   NEAR: 60,             // how near a fetch, hold or leave has to stand
   HOLD: 6,              // seconds a place has to be held (unless the step says t)
-  WARD: { hp: 600, r: 16, near: 300, idle: 20, loud: 2 },   // a guarded site: its health, how near a guard has to stay, how long it runs with no guard, how often it's heard
+  HOLD_R: 100,          // how near a hold, a delivery (or a guard setting a site running) has to stand to start
+  HOLD_KEEP: 150,       // once started, how far it can drift (dodging) and still count
+  HOLD_DECAY: 0.5,      // stepped right off: what's done drains at this much a second, not all at once
+  HOLD_RAID: { pumps: { wave: [4, 10], pack: [1, 2] } },   // places whose hold the Seal sends packs at: the first pack 4 s in, then one every 10 s
+  WARD: { hp: 1500, r: 16, near: 300, idle: 20, loud: 2, sealHit: 1.5 },   // a guarded site: its health, how near a guard has to stay, how long it runs with no guard, how often it's heard, the Seal's hits on it while guarded
   CRATE: { time: 3, r: 46, keep: 3 },   // standing still at the crate this long leaves or takes one thing; it holds 3
   GHOST: { speed: 60, wait: [2, 6] },   // the Exit Four rig: its pace, and how long it stands between walks
   HAULER: { speed: 62, hp: 900, gap: [150, 240], first: [20, 60], escort: 450, spill: 300, r: 18, loud: 2,
     wave: [3, 14], pack: [2, 3], hurry: [8, 20], sealHit: 3 },   // the Seal's first pack once a guard shows, then one every 14 s; a guard taken on calls the next run this soon
   SPOTS: { relay: 3, pumps: 3, sheds: 3, respawn: 40, remnants: 6 },
-  UNHURT: 0.08,
-  BOT_GIVE_UP: 120,     // a bot that hasn't finished its step's errand in this long gives it up and loots instead         // a scan that must go unhurt starts over if a hit landed this recently
+  TARGET_R: { sentry: 2500, rig: 1500 },   // how near a RECORD step's sentry (or rig) has to be for the phone to point at it
+  UNHURT: 0.08,         // a scan that must go unhurt starts over if a hit landed this recently
+  BOT_GIVE_UP: 120,     // a bot that hasn't got anywhere with its step's errand in this long gives it up and loots instead
 };
 
 // ctx: what the world lends (see index.js, contracts section)
@@ -148,12 +153,12 @@ export function makeContracts(ctx) {
     if (h.col) h.col.setTranslation({ x: h.x, y: h.y });
   }
   // a guard by it (the hauler or a ward): the Seal comes for it, a pack at a time
-  function raid(h, t) {
+  function raid(h, t, { wave, pack } = CT.HAULER) {
     if (t - h.guardT >= 1) return;
-    if (!h.waveT) { h.waveT = t + CT.HAULER.wave[0]; return; }
+    if (!h.waveT) { h.waveT = t + wave[0]; return; }
     if (t < h.waveT) return;
-    h.waveT = t + CT.HAULER.wave[1];
-    if (ctx.ambush(h, Math.round(rand(...CT.HAULER.pack)))) ctx.say(`THE SEAL IS COMING FOR ${h.hauler ? 'THE ' + h.name : h.name}`, h);
+    h.waveT = t + wave[1];
+    if (ctx.ambush(h, Math.round(rand(...pack)))) ctx.say(`THE SEAL IS COMING FOR ${h.hauler ? 'THE ' + h.name : h.name}`, h);
   }
 
   // ---------- the wards: a site a guard set running ----------
@@ -183,7 +188,7 @@ export function makeContracts(ctx) {
   function guardOf(p, j) {
     if (j.at === 'hauler') return hauler.on && hauler.state === 'in' ? hauler : null;
     if (p.cWard && p.cWard.on) return p.cWard;
-    const s = listOf(j.at).find(o => dist(p, o) < CT.NEAR); if (!s) return null;
+    const s = listOf(j.at).find(o => dist(p, o) < CT.HOLD_R); if (!s) return null;
     return (p.cWard = s.ward && s.ward.on ? s.ward : startWard(s, j.at));
   }
 
@@ -195,10 +200,14 @@ export function makeContracts(ctx) {
   // a hit on the hauler or a ward: d damage from src. Returns the damage done
   function hurtHauler(h, d, src) {
     if (!h.on || h.state !== 'in') return 0;
-    if (src && src.sentry && ctx.time() - h.guardT < 1) d *= CT.HAULER.sealHit;
+    if (src && src.sentry && ctx.time() - h.guardT < 1) d *= h.ward ? CT.WARD.sealHit : CT.HAULER.sealHit;
     h.hp -= d; h.hitT = ctx.time();
     if (h.hp > 0) return d;
-    if (h.ward) { ctx.say(`${src ? (src.sentry ? 'THE SEAL' : src.name) : 'THE CITY'} WRECKED ${h.name}`, h); endWard(h); return d; }
+    if (h.ward) {
+      ctx.say(`${src ? (src.sentry ? 'THE SEAL' : src.name) : 'THE CITY'} WRECKED ${h.name}`, h);
+      for (const p of ctx.field()) if (p.cWard === h) { p.cWard = null; ctx.event(['w', p.id, `${h.name} WAS WRECKED: GUARD IT AGAIN`]); }   // (its guard's count starts over: say so)
+      endWard(h); return d;
+    }
     ctx.addItem(h.x, h.y, 's', CT.HAULER.spill, 'rig');
     ctx.say(`${src ? (src.sentry ? 'THE SEAL' : src.name) : 'THE CITY'} DOWNED THE ${h.name}`);
     if (src && !src.sentry && !src.bot) ctx.event(['T', src.id, h.name]);
@@ -216,6 +225,15 @@ export function makeContracts(ctx) {
       if (t - s.t < CT.SPOTS.respawn) continue;
       if (items.some(it => it.k === 'q' && it.v === s.cargo && Math.abs(it.x - s.x) < 80 && Math.abs(it.y - s.y) < 80)) continue;
       ctx.addItem(s.x, s.y, 'q', s.cargo); s.t = t;
+    }
+    // Carrow Savings already cracked (by anyone): what a rig on a step for it is after was left in it, and is there
+    // when that rig gets to it (else the step waits on the vault refilling, which it won't with a rig standing by)
+    const v = spots.vault;
+    if (v && v.open) for (const p of ctx.field()) {
+      const j = stepOf(p);
+      if (!j || j.goal !== 'fetch' || j.at !== 'vault' || !j.cargo || p.cargo.includes(j.cargo) || dist(p, v) > CT.NEAR * 2 || ctx.blocked(p, v)) continue;
+      if (items.some(it => it.k === 'q' && it.v === j.cargo) || ctx.field().some(o => o.cargo && o.cargo.includes(j.cargo))) continue;
+      ctx.addItem(p.x, p.y, 'q', j.cargo);   // (at its feet: the vault's own front can be against a wall)
     }
   }
 
@@ -261,6 +279,8 @@ export function makeContracts(ctx) {
     const j = stepOf(p); if (!j) return;
     if (j.goal === 'scan' && !p.cmet) {
       const t = targetOf(j, p);
+      // a kind of thing that moves (a sentry of a kind, a rig): the nearest one near enough shows on the phone
+      p.cT = (j.at === 'sentry' || j.at === 'rig') && t && dist(p, t) < (j.at === 'rig' ? CT.TARGET_R.rig : CT.TARGET_R.sentry) ? t : null;
       if (j.unhurt && ctx.time() - p.hurtT < CT.UNHURT) p.cprog = 0;
       else if (t && dist(p, t) < scanR(j) && !ctx.blocked(p, t)) p.cprog += dt;
       p.cp = Math.min(100, Math.round(100 * p.cprog / j.n));
@@ -279,18 +299,21 @@ export function makeContracts(ctx) {
         else if (ctx.time() - (p.fullT || -9) > 2) { p.fullT = ctx.time(); ctx.event(['p', p.id, 'BAG FULL: MAKE ROOM FOR THE RECORDER', '#ff9f1c']); }
       }
     } else if (j.goal === 'hold' && !p.cmet) {   // t seconds at each of n places of its kind: everyone sees where, and the Seal hears
-      const need = j.t || CT.HOLD, r = listOf(j.at).find(s => !p.cheld.has(s) && dist(p, s) < CT.NEAR);
+      // (step in near it to start; once started it counts while you dodge round it, and stepping off drains it slowly)
+      const need = j.t || CT.HOLD, now = ctx.time(), loud = CT.HOLD_RAID[j.at];
+      const r = listOf(j.at).find(s => !p.cheld.has(s) && dist(p, s) < (s === p.holdAt ? CT.HOLD_KEEP : CT.HOLD_R));
       if (r) {
-        if (p.holdAt !== r) { p.holdAt = r; p.cprog = 0; ctx.say(`${p.name} IS HOLDING ${PLACE[j.at]}`); }
-        r.by = p; r.byT = ctx.time(); p.cprog += dt;
+        if (p.holdAt !== r) { p.holdAt = r; p.cprog = 0; ctx.say(`${p.name} IS HOLDING ${PLACE[j.at]}`, r); }
+        r.by = p; r.byT = now; p.cprog += dt;
         if (Math.floor(p.cprog) !== Math.floor(p.cprog - dt)) ctx.noise(r, p);
-        if (p.cprog >= need) { p.cheld.add(r); p.cn = p.cheld.size; p.cprog = 0; p.holdAt = null; ctx.event(['p', p.id, `${j.name} ${p.cheld.size}/${j.n}`, '#7fe0ff']); }
-      } else { p.cprog = 0; p.holdAt = null; }
-      p.cp = r ? Math.min(100, Math.round(100 * p.cprog / need)) : 0;
+        if (loud) { if (now - (r.guardT ?? -9) > 2) r.waveT = 0; r.guardT = now; r.name = WARD_NAME[j.at]; raid(r, now, loud); }
+        if (p.cprog >= need) { p.cheld.add(r); p.cn = p.cheld.size; p.cprog = 0; p.holdAt = null; r.waveT = 0; ctx.event(['p', p.id, `${j.name} ${p.cheld.size}/${j.n}`, '#7fe0ff']); }
+      } else if (p.holdAt) { p.cprog = Math.max(0, p.cprog - dt * CT.HOLD_DECAY); if (!p.cprog) p.holdAt = null; }
+      p.cp = p.holdAt ? Math.min(100, Math.round(100 * p.cprog / need)) : 0;
       if (p.cheld.size >= j.n) met(p);
     } else if (j.goal === 'leave' && !p.cmet && p.cargo.includes(j.cargo)) {
       const at = nearest(p, listOf(j.at));   // (placing it is heard: the Seal knows where you're standing)
-      if (at && dist(p, at) < CT.NEAR) {
+      if (at && dist(p, at) < CT.HOLD_R) {   // (the same ring a hold stands in)
         if (j.clean && p.kills) { if (ctx.time() - (p.cleanT || -9) > 3) { p.cleanT = ctx.time(); ctx.event(['p', p.id, 'NOT WITH A RIG DOWN: THESSA ASKED', '#ff9a5a']); } }
         else { p.cprog += dt; if (Math.floor(p.cprog) !== Math.floor(p.cprog - dt)) ctx.noise(at, p); }
       } else p.cprog = Math.max(0, p.cprog - dt);
@@ -339,7 +362,7 @@ export function makeContracts(ctx) {
     for (const r of [...spots.relay, ...spots.pumps, ...spots.sheds]) if (r.by && (r.by.state !== 'in' || ctx.time() - r.byT > 0.25)) r.by = null;
     for (const p of ctx.field()) {
       if (!p.cargo) launch(p);
-      if (!stepOf(p) || p.cmet) p.cp = 0;
+      if (!stepOf(p) || p.cmet) { p.cp = 0; p.cT = null; }
       work(p, dt); useCrate(p, dt);
     }
   }
@@ -375,8 +398,8 @@ export function makeContracts(ctx) {
     for (const r of spots.relay) out.push({ k: 'relay', x: r.x, y: r.y, n: 'RELAY ROOM', v: r.id, on: !!r.by });
     out.push({ k: 'wreck', x: spots.wreck.x, y: spots.wreck.y, n: 'THE OLD FRAME', v: spots.wreck.cords, on: false });
     out.push({ k: 'crate', x: spots.crate.x, y: spots.crate.y, n: 'THE CRATE', v: spots.crate.held.length, on: false });
-    for (const s of spots.pumps) out.push({ k: 'pump', x: s.x, y: s.y, n: 'PUMP HOUSE', v: 0, on: !!s.by });
-    for (const s of spots.sheds) out.push({ k: 'shed', x: s.x, y: s.y, n: 'MOTOR SHED', v: 0, on: !!s.by });
+    for (const s of spots.pumps) out.push({ k: 'pump', x: s.x, y: s.y, n: 'PUMP HOUSE', v: s.id, on: !!s.by });
+    for (const s of spots.sheds) out.push({ k: 'shed', x: s.x, y: s.y, n: 'MOTOR SHED', v: s.id, on: !!s.by });
     for (const w of wards()) out.push({ k: 'ward', x: w.x, y: w.y, n: w.name, v: Math.max(1, Math.round(100 * w.hp / w.hpMax)), on: t - w.hitT < 2 });
     for (const r of spots.remnants || []) out.push({ k: 'remnant', x: r.x, y: r.y, n: r.id, v: r.i, on: false });
     if (spots.vault) out.push({ k: 'vault', x: spots.vault.x, y: spots.vault.y, n: 'CARROW SAVINGS', v: 0, on: !!spots.vault.open });
@@ -389,11 +412,16 @@ export function makeContracts(ctx) {
     bodies: () => [...(hauler && hauler.on ? [hauler] : []), ...wards()],
     // no hauler on the road (the tests' bare arenas: a truck driving through a duel isn't what they measure)
     quiet() { if (hauler) { if (hauler.on) stopHauler(); hauler.nextT = Infinity; hauler.quiet = true; } },
+    // seconds till the next hauler sets out (0: one's on the road, or none is coming), and whether it's the water truck
+    get haulIn() { return !hauler || hauler.on || !Number.isFinite(hauler.nextT) ? 0 : Math.max(1, Math.ceil(hauler.nextT - ctx.time())); },
+    get haulWater() { return !!hauler && hauler.runs % 2 === 0; },
     get ghost() { return ghost; }, get hauler() { return hauler; }, get spots() { return spots; }, get shared() { return shared; },
     // a bot's errand for its contract: where to go, and whether to stand there (null: nothing to do for it now)
     botGoal(b) {
       const j = stepOf(b); if (!j || b.cmet || !spots) return null;
-      if (b.cStart === undefined || b.cFor !== j) { b.cStart = ctx.time(); b.cFor = j; }
+      // (the clock starts over with any headway: counting at a place, a place held, the cargo picked up)
+      const head = `${b.cn}|${b.cargo.length}`;
+      if (b.cStart === undefined || b.cFor !== j || b.cprog > 0 || b.cHead !== head) { b.cStart = ctx.time(); b.cFor = j; b.cHead = head; }
       if (ctx.time() - b.cStart > CT.BOT_GIVE_UP) return null;   // (couldn't get it done: back to looting)
       if (j.goal === 'scan') {
         const t = targetOf(j, b); if (!t) return null;
@@ -409,7 +437,8 @@ export function makeContracts(ctx) {
         if (j.at === 'ghost') return { x: ghost.x, y: ghost.y, stand: dist(b, ghost) < CT.NEAR * 0.6 };
         const lying = ctx.items().filter(it => it.k === 'q' && it.v === j.cargo).sort((a, c) => dist(b, a) - dist(b, c))[0];
         if (lying) return { x: lying.x, y: lying.y, stand: false };
-        if (j.at === 'vault' && spots.vault && !spots.vault.open) return { x: spots.vault.x, y: spots.vault.y, stand: dist(b, spots.vault) < 18, crate: spots.vault };
+        if (j.at === 'vault' && spots.vault) return spots.vault.open ? { x: spots.vault.x, y: spots.vault.y, stand: dist(b, spots.vault) < CT.NEAR }   // (cracked already: what it's after turns up there)
+          : { x: spots.vault.x, y: spots.vault.y, stand: dist(b, spots.vault) < 18, crate: spots.vault };
         return null;
       }
       if (j.goal === 'hold') { const r = nearest(b, listOf(j.at).filter(s => !b.cheld.has(s))); return r ? { x: r.x, y: r.y, stand: dist(b, r) < CT.NEAR * 0.5 } : null; }
