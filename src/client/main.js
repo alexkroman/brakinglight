@@ -1925,11 +1925,12 @@ class Battle {
         for (const da of arms) for (let i = 6; i < L; i += f > 0.5 || arms.length > 1 ? (arms.length > 3 ? 3 : 1) : 2) c.fillRect(Math.round(X + Math.cos(q.a + da) * i), Math.round(Y - 5 + bob + Math.sin(q.a + da) * i), 1, 1);
         c.globalAlpha = 1;
       }
+      const top = Y - 1 - (boss ? wardenSpr(q.on, false) : sentrySpr(q.on, false, kind)).height;   // (the bar and label sit over each kind's own head)
       if (flaring) lab(X, Y - 30 + bob, 'FLARE!', Math.floor(now / 120) % 2 ? '#ff3a2a' : '#ffffff', 90);
-      lab(X, Y - (boss ? 21 : 17) + bob, boss ? (q.name || 'WARDEN') : S.SENTRY_LABEL[kind], boss ? (q.on ? '#ff5a3a' : '#ffbf3f') : (q.on ? '#ff7a5a' : '#e8b830'), boss ? 85 : (q.on ? 80 : 35) - Math.min(9, Math.hypot(q.x - sp.rx, q.y - sp.ry) / 100), boss ? null : `k${kind}${q.on ? 1 : 0}`);   // (one label a kind, the nearest: a pack all saying SENTRY is noise)
+      lab(X, top - (boss ? 11 : 9) + bob, boss ? (q.name || 'WARDEN') : S.SENTRY_LABEL[kind], boss ? (q.on ? '#ff5a3a' : '#ffbf3f') : (q.on ? '#ff7a5a' : '#e8b830'), boss ? 85 : (q.on ? 80 : 35) - Math.min(9, Math.hypot(q.x - sp.rx, q.y - sp.ry) / 100), boss ? null : `k${kind}${q.on ? 1 : 0}`);   // (one label a kind, the nearest: a pack all saying SENTRY is noise)
       const hpMax = q.hpMax || 280;
       if (boss || q.hp < hpMax) {
-        const bw = boss ? 17 : 11, bx = X - Math.floor(bw / 2), by = Y - (boss ? 15 : 12);
+        const bw = boss ? 17 : 11, bx = X - Math.floor(bw / 2), by = top - (boss ? 5 : 4) + bob;
         fillR(c, bx, by, bw, 3, '#0b0a08'); fillR(c, bx + 1, by + 1, Math.max(1, Math.round((bw - 2) * Math.min(1, q.hp / hpMax))), 1, boss ? '#ff6a3a' : '#e8b830');
         if (boss) for (const ph of [1 / 3, 2 / 3]) fillR(c, bx + 1 + Math.round((bw - 2) * ph), by, 1, 3, '#0b0a08');   // the Warden's three phases
       }

@@ -24,19 +24,45 @@ const mix = (h1, h2, t) => {
 };
 const white = rows => Object.fromEntries([...new Set(rows.join(''))].filter(c => c !== '.').map(c => [c, '#fff']));
 
-const RAIDER = ['....kkk....', '...kaaak...', '..kaAeeek..', '...kAAAk...', '..kkkakkk..', 'kssaaaaassk', 'ksAaacaaAsk', '.kkAaaaAkk.', '...kAsAk...'];
-const RLEGS = [
-  ['..kaakaak..', '..kAk.kAk..', '..kak.kak..', '..kAk.kAk..', '..kkk.kkk..'],
-  ['..kaakaak..', '..kAk.kAk..', '.kak...kak.', '.kAk...kAk.', 'kkk.....kkk'],
-  ['..kaakaak..', '..kAk.kAk..', '..kak.kkk..', '..kAk......', '..kkk......'],
-  ['..kaakaak..', '..kAk.kAk..', '.kak...kak.', '.kAk...kAk.', 'kkk.....kkk'],
-  ['..kaakaak..', '..kAk.kAk..', '..kkk.kak..', '......kAk..', '......kkk..'],
+// 16-bit rigs: a light-from-the-upper-left ramp on every surface (h highlight, a light, A mid, D shadow), the side's
+// colour in three tones on the shoulders or fins (t, s, S), and a lens that glows (e, E) with a white catchlight (W)
+const RAIDER = [
+  '....kkkkk....',
+  '...khhaaAk...',
+  '..khaaaaaAk..',
+  '..kaeEEeeAk..',
+  '..kAeeeeeDk..',
+  '...kDAADDk...',
+  '.kkkkmmmkkkk.',
+  'kttskhaAksSSk',
+  'ktsskaCAksSSk',
+  'kssSkAcDkSSSk',
+  '.kmkkADDkkmk.',
 ];
-const VISITOR = ['...kkkkk...', '..kAaaaAk..', '.kAaeeeaAk.', '.kaeEEEeak.', '.kAaeeeaAk.', '..kAaaaAk..', '.kskkkkksk.', 'ksAk.c.kAsk', 'k.sk...ks.k'];
-const VTAIL = ['...kAsAk...', '....kak....', '....kAk....', '.....k.....', '....k.k....'];
+const RLEGS = [
+  ['..kaDk.kaDk..', '..kAmk.kAmk..', '..kaDk.kaDk..', '.kkAAk.kAAkk.', '.kkkkk.kkkkk.'],
+  ['..kaDk.kaDk..', '.kaDk...kaDk.', '.kAmk...kAmk.', 'kaDk.....kaDk', 'kkkk.....kkkk'],
+  ['..kaDk.kaDk..', '..kAmk.kAmk..', '..kaDk.kkkk..', '.kkAAk.......', '.kkkkk.......'],
+  ['..kaDk.kaDk..', '.kaDk...kaDk.', '.kAmk...kAmk.', 'kaDk.....kaDk', 'kkkk.....kkkk'],
+  ['..kaDk.kaDk..', '..kAmk.kAmk..', '..kkkk.kaDk..', '.......kAAkk.', '.......kkkkk.'],
+];
+const VISITOR = [
+  '....kkkkk....',
+  '..kkhhaaAkk..',
+  '.khaaeeeeADk.',
+  '.kaaeEEEeADk.',
+  'khaaeEWEeADDk',
+  '.kAaeEEEeDDk.',
+  '.kAAAeeeDDDk.',
+  '..kkDDDDDkk..',
+  '.kstkkkkktsk.',
+  'ktsSk.c.kSstk',
+  'k.sSk...kSs.k',
+];
+const VTAIL = ['....kAsDk....', '.....kak.....', '.....kAk.....', '......k......', '.....k.k.....'];
 const shift = (r, n) => (n > 0 ? '.'.repeat(n) + r.slice(0, r.length - n) : n < 0 ? r.slice(-n) + '.'.repeat(-n) : r);
 const VSWAY = [[0, 0, 0, 0, 0], [0, 0, 1, 1, 2], [0, 0, 0, 0, 0], [0, 0, -1, -1, -2], [0, 0, 0, 0, 0]];
-const backOf = rows => rows.map(r => r.replace(/[eE]/g, 'A').replace(/c/g, 'a'));
+const backOf = rows => rows.map(r => r.replace(/[eEW]/g, 'A').replace(/[cC]/g, 'a'));
 const RROWS = {};
 for (const visitor of [false, true]) for (const back of [false, true]) for (let f = 0; f < 5; f++) {
   const rows = visitor ? [...VISITOR, ...VTAIL.map((r, i) => shift(r, VSWAY[f][i]))] : [...RAIDER, ...RLEGS[f]];
@@ -52,52 +78,64 @@ export function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
   if (hurt) return sprite('rh' + v + frame, rows, () => white(rows), flip);
   return sprite('r' + v + color + frame + (auto ? 'a' : ''), rows, () => {
     const glow = auto ? '#ff3a2a' : mix(color, '#ffffff', 0.3);
+    const tone = { s: color, t: mix(color, '#ffffff', 0.4), S: mix(color, '#000000', 0.4), e: mix(glow, '#000000', 0.15), E: mix(glow, '#ffffff', 0.55), W: '#ffffff', c: glow, C: mix(glow, '#ffffff', 0.6) };
     return visitor
-      ? { k: '#0d0b09', a: '#3e5058', A: '#25323a', s: color, e: glow, E: '#ffffff', c: glow }
-      : { k: '#0d0b09', a: '#c4c7cd', A: '#767b84', s: color, e: glow, c: glow };
+      ? { k: '#0b0d10', h: '#6e8692', a: '#46606a', A: '#2e3e46', D: '#1c262c', m: '#141a1e', ...tone }
+      : { k: '#0d0b09', h: '#f2f3f5', a: '#c4c7cd', A: '#8e939c', D: '#5c6068', m: '#3a3c42', ...tone };
   }, flip);
 }
 
 // the Seal's kinds, each its own shape so you know what you're up against: a watcher (the sentry), a low hound, a tall
-// lancer with its long barrel, a squat mortar with its tube
+// lancer with its long barrel, a squat mortar with its tube. Each is shaded in its own hazard paint (h highlight,
+// y paint, Y mid, b the dark underside), banded in hazard stripes, its lens (L housing, E glow, W catchlight) lit
 const SENTRY_ROWS = {
-  watcher: ['..kkkkk..', '.kyykyyk.', 'kyyLELyyk', 'kkkLELkkk', 'kbbbbbbbk', '.kbkbkbk.', '..k...k..'],
-  hound: ['.kkkkkkk.', 'kyyLELyyk', 'kbbbbbbbk', 'k.k...k.k'],
-  lancer: ['...kkk...', '..kyyyk..', '..kLELk..', '..kLELk..', '..kbbbk..', '.kkbbbkk.', '.kbbybbk.', '..k...k..', '..k...k..'],
-  mortar: ['....kk.....', '...kyyk....', '...kyyk....', '.kkkkkkkkk.', 'kyyyLELyyyk', 'kbbbLELbbbk', 'kbbbbbbbbbk', '.kbk...kbk.'],
+  watcher: ['...kkkkk...', '..khhyyYk..', '.khyyyyyYk.', 'khyLLELLYYk', 'kyyLEWELYbk', 'kYYLLELLbbk', 'kbybybybybk', '.kmkmkmkmk.', '..km...mk..'],
+  hound: ['..kkkkkkk..', '.khyyyyyYk.', 'khyLLELLYbk', 'kYYLEWELbbk', 'kbybybybybk', '.kmk...kmk.', '.kk.....kk.'],
+  lancer: ['...kkk...', '..khyYk..', '..kyyYk..', '..kLELk..', '..kEWEk..', '..kLELk..', '.kkbbbkk.', 'khyYbYYbk', 'kyYbybYbk', '.kbbbbbk.', '..km.mk..', '.kk...kk.'],
+  mortar: ['....kkk....', '...kmhmk...', '...kmmmk...', '...kbmbk...', '.kkkkkkkkk.', 'khyyLELyyYk', 'kyyYLWLYYbk', 'kbybybybybk', 'kbbbbbbbbbk', '.kmk...kmk.', '.kk.....kk.'],
 };
 const SENTRY_TINT = { watcher: ['#e8b830', '#3a3530'], hound: ['#d86a2a', '#3a2820'], lancer: ['#c8d0dc', '#2c3038'], mortar: ['#8a9a4a', '#33361f'] };
-export const sentrySpr = (on, hurt, kind = 'watcher') => sprite(
-  'sentry' + kind + (hurt ? 'h' : on ? 'o' : 'i'),
-  SENTRY_ROWS[kind] || SENTRY_ROWS.watcher,
-  hurt ? { k: '#ffffff', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
-    : { k: '#0d0b09', y: (SENTRY_TINT[kind] || SENTRY_TINT.watcher)[0], b: (SENTRY_TINT[kind] || SENTRY_TINT.watcher)[1], L: '#5a1a10', E: on ? '#ff3a2a' : '#ff9f1c' },
-);
+const lit = (ch, on) => ch === 'E' ? (on ? '#ff3a2a' : '#ff9f1c') : ch === 'W' ? (on ? '#ffd0c0' : '#fff0c0') : ch === 'L' ? '#5a1a10' : null;
+const paint = (y, b, on) => ({ k: '#0d0b09', h: mix(y, '#ffffff', 0.45), y, Y: mix(y, b, 0.4), b, m: '#4a4744', L: lit('L'), E: lit('E', on), W: lit('W', on) });
+export const sentrySpr = (on, hurt, kind = 'watcher') => {
+  const rows = SENTRY_ROWS[kind] || SENTRY_ROWS.watcher, [y, b] = SENTRY_TINT[kind] || SENTRY_TINT.watcher;
+  return sprite('sentry' + kind + (hurt ? 'h' : on ? 'o' : 'i'), rows, () => (hurt ? white(rows) : paint(y, b, on)));
+};
 
-const WARDEN_ROWS = ['...kkkkkkk...', '.kkyykkkyykk.', 'kyybbLLLbbbyk', 'kykLLEEELkykk', 'kkybbLLLbbkyk', 'kkbbbbbbbbbkk', '.kbykbbbkbyk.', '.kk.kbbbk.kk.', '....k...k....'];
-export const wardenSpr = (on, hurt) => sprite(
-  'warden' + (hurt ? 'h' : on ? 'o' : 'i'),
-  WARDEN_ROWS,
-  hurt ? { k: '#ffffff', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
-    : { k: '#0d0b09', y: '#ffbf3f', b: '#2c2824', L: '#6a120a', E: on ? '#ff2a1a' : '#ff7a2a' },
-);
+const WARDEN_ROWS = [
+  '....kkkkkkk....',
+  '..kkhyyyyyYkk..',
+  '.khyykkkkkYYYk.',
+  'khyykLLLLLkYYbk',
+  'kyyYkLEEELkYbbk',
+  'kyyYkLEWELkYbbk',
+  'kYYbkLLLLLkbbbk',
+  'kyYbbkkkkkbbYbk',
+  'kbbbbbbbbbbbbbk',
+  '.kbykbybybkybk.',
+  '.kmmk.kmk.kmmk.',
+  '.kk...k.k...kk.',
+];
+export const wardenSpr = (on, hurt) => sprite('warden' + (hurt ? 'h' : on ? 'o' : 'i'), WARDEN_ROWS,
+  () => (hurt ? white(WARDEN_ROWS) : { ...paint('#ffbf3f', '#2c2824', on), L: '#6a120a', E: on ? '#ff2a1a' : '#ff7a2a' }));
 
-const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
-const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
-export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: '#141008', G: '#6e7a44', g: '#56603a', y: '#e8b830', d: '#1e1a12' });
-export const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: '#0a0e14', G: '#6a86a8', g: '#46607e', y: '#bfe8ff', d: '#121a24' });
+// a bevelled crate: lit lid, stencilled label, slats in shadow; open, its dark inside shows under the rim
+const CRATE = ['kkkkkkkkkkk', 'khhhhhhhhGk', 'khGGGGGGGgk', 'khGGyyyGGgk', 'kDkkkkkkkDk', 'khgGgggGgDk', 'khgGgggGgDk', 'kGgGgggGgDk', 'kkkkkkkkkkk'];
+const CRATE_OPEN = ['kkkkkkkkkkk', 'kGhhhhhhhGk', 'kdddddddddk', 'kdDdddddDdk', 'kdddddddddk', 'khgGgggGgDk', 'khgGgggGgDk', 'kGgGgggGgDk', 'kkkkkkkkkkk'];
+export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: '#141008', h: '#8e9a5a', G: '#6e7a44', g: '#56603a', D: '#3a4226', y: '#e8b830', d: '#1e1a12' });
+export const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: '#0a0e14', h: '#a4c0e0', G: '#6a86a8', g: '#46607e', D: '#2c3c52', y: '#bfe8ff', d: '#121a24' });
 
 export const ITEMS = {
-  r: () => sprite('relic', ['..w..', '.wbw.', 'wbBbw', '.wbw.', '..w..'], { w: '#f0f4ff', b: '#7fc8ff', B: '#ffffff' }),
-  s: () => sprite('salv', ['.kkk.', 'kyoyk', 'koyok', 'kyoyk', '.kkk.'], { k: '#141008', y: '#e8b830', o: '#a8641e' }),
-  c: () => sprite('core', ['.kkk.', 'kcyck', 'kyWyk', 'kcyck', '.kkk.'], { k: '#0a141c', c: '#3ddbd9', y: '#ffd23f', W: '#ffffff' }),
+  r: () => sprite('relic', ['...k...', '..kWk..', '.kWwbk.', 'kWwBbBk', '.kbBBk.', '..kBk..', '...k...'], { k: '#0e2a44', W: '#ffffff', w: '#cfe8ff', b: '#7fc8ff', B: '#3a86c8' }),
+  s: () => sprite('salv', ['..kkk..', '.khyyk.', 'khyooyk', 'kyokkok', 'kyoooOk', '.kOOOk.', '..kkk..'], { k: '#141008', h: '#fff0a0', y: '#e8b830', o: '#a8641e', O: '#6a3c12' }),
+  c: () => sprite('core', ['..kkk..', '.kcCck.', 'kcyWycK', 'kCWWWCk', 'kcyWyck', '.kdcdk.', '..kkk..'], { k: '#0a141c', K: '#0a141c', c: '#3ddbd9', C: '#9ff8f4', d: '#1e7a80', y: '#ffd23f', W: '#ffffff' }),
   m: key => {
     const m = S.MATERIALS[key] || { color: '#ffae42' }, c = m.color, d = mix(c, '#000000', 0.45);
-    return sprite('mat' + key, ['.kkkkk.', 'kdcCcdk', 'kcCCCck', 'kdcCcdk', '.kkkkk.'], { k: '#0d0b09', c, d, C: '#fff3cf' });
+    return sprite('mat' + key, ['.kkkkk.', 'khcCcck', 'kcCCccd'.replace('d', 'k'), 'kcccddk', '.kkkkk.'], { k: '#0d0b09', h: mix(c, '#ffffff', 0.6), c, d, C: mix(c, '#fff3cf', 0.6) });
   },
   d: key => {
     const m = S.MODS[key] || { color: '#7ff0c8' }, c = m.color, d = mix(c, '#000000', 0.45);
-    return sprite('mod' + key, ['.kkkkk.', 'kssCssk', 'kdcCcdk', 'kssCssk', '.kkkkk.'], { k: '#0d0b09', s: '#767b84', d, c, C: '#ffffff' });
+    return sprite('mod' + key, ['.kkkkk.', 'khsCsSk', 'kdcCcdk', 'ksSdSSk', '.kkkkk.'], { k: '#0d0b09', h: '#c4c7cd', s: '#8e939c', S: '#5c6068', d, c, C: '#ffffff' });
   },
   g: key => {
     const g = GEAR[key] || { slot: 'weapon', color: '#cccccc' }, c = g.color, d = mix(c, '#000000', 0.45);
@@ -111,9 +149,9 @@ export const ITEMS = {
       if (g.slot === 'armor') return sprite('ga' + key, ['.kkkkk.', 'kdcCcdk', 'kcdcdck', '.kcdck.', '..kkk..'], { k: '#0d0b09', c, C: '#ffffff', d });
       return sprite('gg' + key, ['.kkk.', 'kcCck', 'kcdck', '.kdk.', '..k..'], { k: '#0d0b09', c, C: '#ffffff', d });
     }
-    if (g.slot === 'weapon') return sprite('gw' + key, ['kkkkkkk.', 'kggggggk', 'kkcgkkk.', '..kk....'], { k: '#0d0b09', g: '#4a4744', c });
-    if (g.slot === 'armor') return sprite('ga' + key, ['kkkkkkk', 'kdcccdk', 'kdcccdk', '.kdcdk.', '..kdk..'], { k: '#0d0b09', c, d });
-    return sprite('gg' + key, ['..k..', '.kkk.', 'kcCck', 'kdddk', '.kkk.'], { k: '#0d0b09', c, C: '#ffffff', d });
+    if (g.slot === 'weapon') return sprite('gw' + key, ['kkkkkkkk', 'khhhhhgk', 'kGGGGGGk', 'kkcGkkk.', '..kk....'], { k: '#0d0b09', h: '#8a8680', g: '#5e5a56', G: '#3a3734', c });
+    if (g.slot === 'armor') return sprite('ga' + key, ['kkkkkkk', 'kCcccdk', 'khcccdk', 'kdcccdk', '.kdcdk.', '..kdk..'], { k: '#0d0b09', h: mix(c, '#ffffff', 0.35), C: mix(c, '#ffffff', 0.6), c, d });
+    return sprite('gg' + key, ['..k..', '.kWk.', 'kcCck', 'khccdk'.slice(0, 5), 'kdddk', '.kkk.'], { k: '#0d0b09', c, C: '#ffffff', W: mix(c, '#ffffff', 0.5), h: mix(c, '#ffffff', 0.3), d });
   },
   q: key => {   // contract cargo (a recorder, a manifest, an impeller...): a strapped bundle in its own colour
     const c = (S.CARGO[key] || {}).color || '#f0e0b0', d = mix(c, '#000000', 0.45);
@@ -123,17 +161,25 @@ export const ITEMS = {
 
 // contracts' things in the city (contracts.js marks): the hauler (a water tanker or a copper cart), a relay room's
 // mast, the old frame on its back
-export const haulerSpr = (water, hurt, flip) => sprite('haul' + water + hurt, [
-  '....kkkkkkkkkkkk.',
-  '.kkkTTTTTTTTTTTTk',
-  'kwwkTtttttttttTTk',
-  'kWwkTTTTTTTTTTTTk',
-  'kkkkkkkkkkkkkkkkk',
-  '.kook....kook.ook',
-  '..kk......kk...kk',
-], hurt ? { k: '#fff', w: '#fff', W: '#fff', T: '#fff', t: '#fff', o: '#fff' }
-  : { k: '#0d0b09', w: '#8a8070', W: '#c8bca0', T: water ? '#3a6a8a' : '#a8641e', t: water ? '#7fc8ff' : '#e8a040', o: '#4a4744' }, flip);
-export const relaySpr = on => sprite('relay' + on, ['..k..', '.kak.', '..k..', '.kAk.', '.kAk.', 'kkAkk', 'kAAAk', 'kkkkk'], { k: '#0d0b09', a: on ? '#7fe0ff' : '#5a6a74', A: '#767b84' });
+export const haulerSpr = (water, hurt, flip) => {
+  const rows = [
+    '....kkkkkkkkkkkkk.',
+    '..kkkhTTTTTTTTTTTk',
+    '.kWwkTttttttttttTk',
+    'kwWwkTtTtTtTtTtTDk',
+    'kwwwkTDDDDDDDDDDDk',
+    'kkkkkkkkkkkkkkkkkk',
+    '.kmmk.....kmmkmmk.',
+    '.kook.....kookook.',
+    '..kk.......kk..kk.',
+  ];
+  return sprite('haul' + water + hurt, rows, () => (hurt ? white(rows) : {
+    k: '#0d0b09', w: '#8a8070', W: '#d8ccb0', T: water ? '#3a6a8a' : '#a8641e', t: water ? '#7fc8ff' : '#e8a040',
+    h: water ? '#c0e8ff' : '#ffd08a', D: water ? '#24445a' : '#6a3c12', m: '#2a2826', o: '#5a5754',
+  }), flip);
+};
+export const relaySpr = on => sprite('relay' + on, ['...k...', '..kak..', '.kaWak.', '..kak..', '...k...', '..khk..', '..kAk..', '..khk..', '.khADk.', 'khAADDk', 'kkkkkkk'],
+  { k: '#0d0b09', a: on ? '#7fe0ff' : '#5a6a74', W: on ? '#ffffff' : '#8a9aa4', h: '#a8acb4', A: '#767b84', D: '#4a4e56' });
 export const frameSpr = cords => sprite('frame' + Math.min(cords, 3), [
   '.........kk..',
   'kkkk....kAAk.',
@@ -141,7 +187,7 @@ export const frameSpr = cords => sprite('frame' + Math.min(cords, 3), [
   'kAaaaaaaaaAkk',
   '.kkAaaaaAkk' + (cords ? 'c' : 'k') + '.',
   '...kkkkkk' + (cords > 1 ? 'cc' : '..') + '..',
-], { k: '#0d0b09', a: '#767b84', A: '#4a4744', c: '#d8a0ff' });
+], { k: '#0d0b09', a: '#8e939c', A: '#4a4744', c: '#d8a0ff' });
 // what the city kept (LORE.md): a small thing left in the street, drawn by the kind of district it stands in
 const REMNANT = {
   plaza: [['.......', '.kk.kk.', 'kaAkaAk', 'kkkkkkk'], { k: '#16120c', a: '#8a6a4a', A: '#b89470' }],                       // a pair of shoes

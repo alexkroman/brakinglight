@@ -11,6 +11,19 @@ function vines(g, r, W, H) {
   }
 }
 
+// the 16-bit pass: light from the upper left on every wall, a lit rim on the top and its left side, a shaded right side
+// and lower edge, the front face lit at its top and darkening to the ground. Drawn over what's there (source-atop), so
+// broken corners stay broken
+function bevel(g, W, H, F) {
+  g.save(); g.globalCompositeOperation = 'source-atop';
+  const band = (x, y, w, h, col, a) => { g.globalAlpha = a; g.fillStyle = col; g.fillRect(x, y, w, h); };
+  band(1, 1, W - 2, 1, '#fff6e0', 0.28); band(1, 2, 1, H - 3, '#fff6e0', 0.16);
+  band(W - 2, 2, 1, H - 3, '#000', 0.22); band(2, H - 2, W - 3, 1, '#000', 0.25);
+  band(1, H, W - 2, 1, '#fff6e0', 0.14);
+  for (let i = 1; i < F; i++) band(1, H + i, W - 2, 1, '#000', 0.1 * i);
+  g.restore();
+}
+
 export function wallCanvas(w, U, districtOf) {
   const W = Math.max(3, Math.round(w.w / U)), H = Math.max(3, Math.round(w.h / U)), F = { b: 6, w: 4, t: 3, s: 2, f: 3 }[w.k] || 2;
   const c = document.createElement('canvas'); c.width = W; c.height = H + F; c.F = F;
@@ -98,6 +111,7 @@ export function wallCanvas(w, U, districtOf) {
     run(L - 1, 1, 1, 1, '#f0e6b0'); run(L - 1, 1, T - 2, 1, '#f0e6b0');
     px(0, H, '#0c0a08', W, F); px(1, H, '#2a1e16', W - 2, F - 1);
   }
+  if (w.k !== 'f') bevel(g, W, H, F);
   return c;
 }
 
