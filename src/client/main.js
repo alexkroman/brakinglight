@@ -362,8 +362,7 @@ function stepWeaponFor(self) {
   if (k === stepWKey) return stepWVal;
   stepWKey = k;
   const W0 = S.weaponStats(S.gearStats(self.weapon, self.wt) || self.weapon, self.mods);
-  const meFx = S.rigModEffects(activeRigMods), bFx = S.BUILDS[self.build];
-  stepWVal = W0 ? { ...W0, range: bFx && bFx.rangeMult ? Math.min(S.REACH, Math.round(W0.range * bFx.rangeMult)) : W0.range, mag: W0.mag ? Math.max(1, Math.round(W0.mag * meFx.mag)) : W0.mag, reload: W0.reload ? +(W0.reload * ((bFx && bFx.reload) || 1) * meFx.reload).toFixed(2) : W0.reload } : null;
+  stepWVal = S.rigWeapon(W0, S.BUILDS[self.build], S.rigModEffects(activeRigMods)) || null;   // (as the server's weaponOf has it)
   return stepWVal;
 }
 function sendSteps(scene) {   // one input per fixed step that's due

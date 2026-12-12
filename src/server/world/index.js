@@ -8,7 +8,7 @@ import { T, CALL_ARM, SEARCH_TIME, SEARCH_R, PICKUP_R, GRAB, asBot, COLORS, BOT_
 import {
   STARTER, starterOf, sidearm, keepable, keepableTiers, LOOT, PAID,
   weaponOf, armorOf, moveStatsOf, better, betterMod,
-  bagRoom, bagFull, noRoomFor, shuffleBag, makeGrid, bagCapOf, bagUsed, freshRun, weighted,
+  bagRoom, bagFull, noRoomFor, shuffleBag, makeGrid, bagCapOf, bagUsed, freshRun, weighted, shuffle,
 } from './helpers.js';
 import { init, getRecast, generateCityWalls, navGeometry } from './city.js';
 import { botProfile } from './ladder.js';
@@ -637,8 +637,8 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     if (withSeal) spawnWarden();
     C.place();
-    pads = []; const nP = Math.max(4, Math.round(size * size / PADS.area));
-    for (let i = 0; i < nP; i++) placePad(i, true);
+    pads = [];
+    for (let i = 0; i < padCount(); i++) placePad(i, true);
     ver.items++; ver.crates++; ver.pads++; ver.feed++;
     onWalls(walls, districtsOf);
     indexUnits();   // (deploy looks for the sentries in the grid)
@@ -674,8 +674,10 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
 
   // ---------- extraction pads: each announced, open a while, then shut and somewhere else in the city ----------
+  // how many lift pads the city has (at least 4; more in a bigger city)
+  const padCount = () => Math.max(4, Math.round(size * size / PADS.area));
   function placePad(i, first) {
-    const n = Math.max(4, Math.round(size * size / PADS.area)), apart = size / Math.sqrt(n) * 0.6, lim = half * 0.92;
+    const n = padCount(), apart = size / Math.sqrt(n) * 0.6, lim = half * 0.92;
     let spot = null;
     for (let k = 0; k < 24 && !spot; k++) {
       const s = freeSpot(rand(-lim, lim), rand(-lim, lim), PAD_R);

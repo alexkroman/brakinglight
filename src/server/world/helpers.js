@@ -55,20 +55,7 @@ export const weaponOf = p => {
     p._wKey = 'ok';
     const tiered = S.gearStats(p.kit.weapon, wt) || GEAR[p.kit.weapon];
     const base = S.weaponStats(tiered, p.kit.mods);
-    const b = BUILDS[p.build], me = p.rigModFx;
-    if (!base || ((!b || (!b.rangeMult && !b.speedMult && !b.blastMult && !b.shredBonus && !b.reload)) && (!me || (me.mag === 1 && me.reload === 1 && !me.shred)))) {
-      p._w = base;
-    } else {
-      p._w = {
-        ...base,
-        range: b && b.rangeMult ? Math.min(S.REACH, Math.round(base.range * b.rangeMult)) : base.range,
-        speed: b && b.speedMult ? Math.round(base.speed * b.speedMult) : base.speed,
-        blast: base.blast && b && b.blastMult ? Math.round(base.blast * b.blastMult) : base.blast,
-        shred: (base.shred || 1) + ((b && b.shredBonus) || 0) + ((me && me.shred) || 0),
-        mag: base.mag && me && me.mag !== 1 ? Math.max(1, Math.round(base.mag * me.mag)) : base.mag,
-        reload: base.reload && ((b && b.reload) || (me && me.reload !== 1)) ? +(base.reload * ((b && b.reload) || 1) * ((me && me.reload) || 1)).toFixed(2) : base.reload,
-      };
-    }
+    p._w = S.rigWeapon(base, BUILDS[p.build], p.rigModFx);
   }
   return p._w;
 };
