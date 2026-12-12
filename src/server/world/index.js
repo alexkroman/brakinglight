@@ -346,7 +346,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     p.carry = null; p.carryTiers = null; p._wKey = '';
     p.rigMods = S.validRigMods(p.rigMods || [], p.bench || 0);
     p.rigModFx = S.rigModEffects(p.rigMods);
-    p.job = p.bot ? botJob(p) : jobOf(p); p.jobDone = false; p.jobPaid = 0;   // the bounty picked on the launch screen
+    p.job = p.forceJob || (p.bot ? botJob(p) : jobOf(p)); p.jobDone = false; p.jobPaid = 0;   // the bounty picked on the launch screen (forceJob: the tools pin a bot to one)
     if (!p.bot) events.push(['l', p.id, p.build, carriedGear ? 1 : 0, p.job.id, paidMods]);   // launched: the phone pays for the build (gear or not) and bench-fitted mods
     Object.assign(p, best, { kit, tiers, lx: best.x, ly: best.y }, freshRun());
     p.ar = armorOf(p);

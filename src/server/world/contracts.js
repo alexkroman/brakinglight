@@ -29,8 +29,8 @@ export const CT = {
   HAULER: { speed: 62, hp: 900, gap: [150, 240], first: [20, 60], escort: 450, spill: 300, r: 18, loud: 2,
     wave: [3, 14], pack: [2, 3], hurry: [8, 20], sealHit: 3 },   // the Seal's first pack once a guard shows, then one every 14 s; a guard taken on calls the next run this soon
   SPOTS: { relay: 3, pumps: 3, sheds: 3, respawn: 40, remnants: 6 },
-  UNHURT: 0.08,
-  BOT_GIVE_UP: 120,     // a bot that hasn't finished its step's errand in this long gives it up and loots instead         // a scan that must go unhurt starts over if a hit landed this recently
+  UNHURT: 0.08,         // a scan that must go unhurt starts over if a hit landed this recently
+  BOT_GIVE_UP: 120,     // a bot that hasn't got anywhere with its step's errand in this long gives it up and loots instead
 };
 
 // ctx: what the world lends (see index.js, contracts section)
@@ -400,7 +400,9 @@ export function makeContracts(ctx) {
     // a bot's errand for its contract: where to go, and whether to stand there (null: nothing to do for it now)
     botGoal(b) {
       const j = stepOf(b); if (!j || b.cmet || !spots) return null;
-      if (b.cStart === undefined || b.cFor !== j) { b.cStart = ctx.time(); b.cFor = j; }
+      // (the clock starts over with any headway: counting at a place, a place held, the cargo picked up)
+      const head = `${b.cn}|${b.cargo.length}`;
+      if (b.cStart === undefined || b.cFor !== j || b.cprog > 0 || b.cHead !== head) { b.cStart = ctx.time(); b.cFor = j; b.cHead = head; }
       if (ctx.time() - b.cStart > CT.BOT_GIVE_UP) return null;   // (couldn't get it done: back to looting)
       if (j.goal === 'scan') {
         const t = targetOf(j, b); if (!t) return null;

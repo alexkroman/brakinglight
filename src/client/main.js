@@ -2251,6 +2251,7 @@ class Battle {
     const key = [st.alive, st.people, self.s, self.hp, self.ar, self.ammo, self.rl, self.kills, self.score,
       self.salvage, self.cores, self.relics, self.mats, self.ext, self.weapon, self.armor, self.gadget, self.mods, self.wt, self.at, self.gt,
       crack, blink, feed.join('|'), linkDown, updating, st.evac, st.closed, cutShow, jobDone, stash, archive.length,
+      self.cp, self.cn, self.cargo, launchedJob ? launchedJob.id : '',   // (the mission line: how far along, places held, what you carry)
       pad ? `${pad.open}${pad.call}${pad.in}${Math.round(Math.hypot(pad.x - self.x, pad.y - self.y) / 100)}` : '', this.pocket, pref.feedAll, toast ? toast.text : ''].join(';');
     if (key === this.hudKey) return;
     this.hudKey = key;
