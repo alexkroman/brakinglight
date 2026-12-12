@@ -1815,15 +1815,15 @@ class Battle {
     // (entries come from a pool kept across frames: walls and crates, most of the list, are plain bitmaps drawn at a
     // spot, with no closure each; the rest draw with fn)
     const pool = this.drawPool, sortables = this.drawList; sortables.length = 0;
-    const put = (y, fn, img = null, dx = 0, dy = 0, spr = false) => {
+    const put = (y, fn, img = null, dx = 0, dy = 0) => {
       const e = pool[sortables.length] ||= {};
-      e.y = y; e.fn = fn; e.img = img; e.dx = dx; e.dy = dy; e.spr = spr;
+      e.y = y; e.fn = fn; e.img = img; e.dx = dx; e.dy = dy;
       sortables.push(e);
     };
     this.wallsIn(vx0, vy0, vx1, vy1, wl => { const o = this.wallPic(wl, U); put(o.depth, null, o.c, o.x, o.y); });
     st.crates.forEach(cr => {
       const cs = (cr.v ? vaultSpr : crateSpr)(cr.open);
-      put(cr.y / U, null, cs, P(cr.x) - Math.round(cs.width / 2), P(cr.y) + 3 - cs.height, true);   // (where drawSpr puts it)
+      put(cr.y / U, null, cs, P(cr.x) - Math.round(cs.width / 2), P(cr.y) + 3 - cs.height);   // (where drawSpr puts it)
     });
     // contracts' things (state.marks): the Exit Four rig, the hauler, the relay masts, the old frame, the crate at the east door
     const inView = m => m.x > vx0 - 60 && m.x < vx1 + 60 && m.y > vy0 - 60 && m.y < vy1 + 60;
@@ -1936,7 +1936,7 @@ class Battle {
     sortables.sort((a, b) => a.y - b.y);
     for (const s of sortables) {
       if (s.fn) s.fn();
-      else { if (s.spr) c.globalAlpha = 1; c.drawImage(s.img, s.dx, s.dy); }
+      else { c.globalAlpha = 1; c.drawImage(s.img, s.dx, s.dy); }   // (walls too: a closure before it may have left the alpha low, fading the wall)
       s.fn = s.img = null;   // (so the pool keeps none of this frame's closures or bitmaps alive)
     }
 
