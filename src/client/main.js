@@ -2061,10 +2061,15 @@ class Battle {
       fillR(c, Math.round(pt.x), Math.round(pt.y), pt.sz, pt.sz, pt.col, 1 - 0.7 * (pt.t / pt.dur));
       return true;
     });
+    // your rig, from the top of its health bar to its feet (screen art px): no text is ever drawn on it. World labels and
+    // edge labels step round it (blocks); a floater or a damage number that would land on it is lifted clear above it
+    let meBox = null;
+    if (self.s === 'in') { const s = pos(self), X = Math.round(s.rx / U) + ox, Y = Math.round(s.ry / U) + oy; meBox = [X - 9, Y - 18, 19, 24]; blocks.push(meBox); }
+    const offMe = (cx, y, w, h) => !meBox || cx + w / 2 <= meBox[0] || cx - w / 2 >= meBox[0] + meBox[2] || y + h <= meBox[1] || y >= meBox[1] + meBox[3] ? y : meBox[1] - h - 1;
     this.nums = this.nums.filter(n => now - n.t0 < NUM_LIFE);
     for (const n of this.nums) {
-      const k = (now - n.t0) / NUM_LIFE, rise = 12 * (1 - (1 - k) ** 3);
-      this.T.text(String(n.v), P(n.x) + ox, P(n.y) - rise + oy, n.big ? TXT.BIG : TXT.MID, n.crit ? '#ffd23f' : n.red ? '#ff6a4a' : '#f4f0e6', 'center', k < 0.6 ? 1 : (1 - k) / 0.4);
+      const k = (now - n.t0) / NUM_LIFE, rise = 12 * (1 - (1 - k) ** 3), v = String(n.v), size = n.big ? TXT.BIG : TXT.MID, [nw, nh] = this.T.box(v, size), nx = P(n.x) + ox;
+      this.T.text(v, nx, offMe(nx, P(n.y) - rise + oy, nw, nh), size, n.crit ? '#ffd23f' : n.red ? '#ff6a4a' : '#f4f0e6', 'center', k < 0.6 ? 1 : (1 - k) / 0.4);
     }
     // light: muzzle flashes and blasts brighten what's around them for a moment
     this.glows = this.glows.filter(g => now - g.t0 < g.ms);
@@ -2078,10 +2083,14 @@ class Battle {
       c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
     }
     let flBot = -1e9;   // (the bottom of the last floater drawn: one that starts with another goes under it)
+    const flBoxes = [];   // (and none lands on your rig or on another: it steps up past whatever it would cover)
     this.floaters = this.floaters.filter(fl => {
       const k = (now - fl.t0) / 1300; if (k >= 1) return false;
       const size = fl.s.length <= 14 ? TXT.BIG : TXT.MID, [fw, fh] = this.T.box(fl.s, size);
-      const fy = Math.max(fl.y - 22 * (1 - (1 - k) ** 3) + oy, flBot + 1), fx = S.clamp(fl.x + ox, fw / 2 + 2, LW - fw / 2 - 2);
+      const fx = S.clamp(fl.x + ox, fw / 2 + 2, LW - fw / 2 - 2);
+      let fy = Math.max(fl.y - 22 * (1 - (1 - k) ** 3) + oy, flBot + 1);
+      for (let tries = 0, hit; tries < 8 && (hit = [meBox, ...flBoxes].find(r => r && fx + fw / 2 > r[0] && fx - fw / 2 < r[0] + r[2] && fy + fh > r[1] && fy < r[1] + r[3])); tries++) fy = hit[1] - fh - 1;
+      flBoxes.push([fx - fw / 2, fy, fw, fh]);
       this.T.text(fl.s, fx, fy, size, fl.col, 'center', 1 - k);
       blocks.push([fx - fw / 2, fy, fw, fh]);   // (ARMOR BROKEN and the like: labels step round it, not over it)
       flBot = fy + fh;
@@ -2145,6 +2154,8 @@ class Battle {
     const edge = (X, Y, lo, hi) => {
       if (X > X0 + 3 && X < X1 - 3 && Y > Math.max(24, by + 3) && Y < Y1 - 3) return null;
       const at = [Math.round(S.clamp(X, X0 + lo, X1 - hi)), Math.round(S.clamp(Y, Math.max(24, by) + lo, BOT - hi))];
+      if (meBox && at[0] + 5 > meBox[0] && at[0] - 5 < meBox[0] + meBox[2] && at[1] + 5 > meBox[1] && at[1] - 5 < meBox[1] + meBox[3])
+        at[1] = Y < meBox[1] + meBox[3] / 2 ? meBox[1] - 6 : meBox[1] + meBox[3] + 6;   // (not on your rig: just above or below it, the way it points)
       blocks.push([at[0] - 5, at[1] - 5, 11, 11]);
       return at;
     };
