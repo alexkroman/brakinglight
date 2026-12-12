@@ -18,10 +18,9 @@ function bevel(g, W, H, F) {
   g.save(); g.globalCompositeOperation = 'source-atop';
   const band = (x, y, w, h, col, a) => { g.globalAlpha = a; g.fillStyle = col; g.fillRect(x, y, w, h); };
   band(1, 1, W - 2, 1, '#fff6e0', 0.28); band(1, 2, 1, H - 3, '#fff6e0', 0.16);
-  band(W - 2, 2, 1, H - 3, '#1c1240', 0.35); band(2, H - 2, W - 3, 1, '#1c1240', 0.4);
+  band(W - 2, 2, 1, H - 3, '#1c1208', 0.3); band(2, H - 2, W - 3, 1, '#1c1208', 0.34);
   band(1, H, W - 2, 1, '#fff6e0', 0.14);
-  for (let i = 1; i < F; i++) band(1, H + i, W - 2, 1, '#1c1240', 0.14 * i);
-  band(1, 1, W - 2, H + F - 2, '#1c1240', 0.12);   // and the whole of it a touch into the cool
+  for (let i = 1; i < F; i++) band(1, H + i, W - 2, 1, '#1c1208', 0.12 * i);
   g.restore();
 }
 
@@ -33,7 +32,7 @@ export function wallCanvas(w, U, districtOf, q = 1) {
   const px = (x, y, col, ww = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
   const d = districtOf(w.x + w.w / 2, w.y + w.h / 2);
   if (w.k === 'b') {
-    const pals = [['#77716a', '#68625b', '#6a645d', '#837d74', '#4c4741'], ['#8a7a62', '#7a6b55', '#7c6d58', '#9a8a70', '#5a4e3e'], ['#62646a', '#55575d', '#585a60', '#6e7076', '#3e4046']];
+    const pals = [['#77716a', '#68625b', '#6a645d', '#837d74', '#4c4741'], ['#8a7a62', '#7a6b55', '#7c6d58', '#9a8a70', '#5a4e3e'], ['#62646a', '#55575d', '#585a60', '#6e7076', '#3e4046']];   // grey stone, sandstone, concrete
     const pick = r(), [base, seam, dk, lt, face] = pals[d === 'ruins' ? (pick < 0.6 ? 1 : 0) : d === 'downtown' ? (pick < 0.55 ? 0 : 2) : pick < 0.5 ? 0 : pick < 0.75 ? 1 : 2];
     px(0, 0, '#1c1916', W, H); px(1, 1, base, W - 2, H - 2);
     for (let x = ri(4, 9); x < W - 2; x += ri(8, 14)) px(x, 1, seam, 1, H - 2);
@@ -52,7 +51,7 @@ export function wallCanvas(w, U, districtOf, q = 1) {
     for (let x = 3; x < W - 4; x += 5) if (r() < 0.8) px(x, H + 1, r() < 0.15 ? '#6a4a30' : '#15120f', 2, 3);
     for (let i = 0; i < 2; i++) px(ri(1, W - 2), H, '#38342f', 1, ri(2, F));
   } else if (w.k === 'w') {
-    const cinder = d === 'downtown' ? r() < 0.5 : r() < 0.15, [base, mortar, face, line] = cinder ? ['#6e6a62', '#58544d', '#4a4640', '#3a3631'] : ['#7d5c46', '#5e4433', '#553e2f', '#43301f'];
+    const cinder = d === 'downtown' ? r() < 0.5 : r() < 0.15, [base, mortar, face, line] = cinder ? ['#6e6a62', '#58544d', '#4a4640', '#3a3631'] : ['#7d5c46', '#5e4433', '#553e2f', '#43301f'];   // cinder block, brick
     px(0, 0, '#1c1410', W, H); px(1, 1, base, W - 2, H - 2);
     if (cinder) { for (let y = 3; y < H - 1; y += 3) px(1, y, mortar, W - 2, 1); for (let y = 1; y < H - 1; y += 3) for (let x = 1 + ((y / 3) % 2) * 3; x < W - 1; x += 6) px(x, y, mortar, 1, 2); }
     else for (let y = 2; y < H - 1; y += 2) for (let x = 1 + ((y / 2) % 2) * 2; x < W - 1; x += 4) px(x, y, mortar);
@@ -117,18 +116,18 @@ export function wallCanvas(w, U, districtOf, q = 1) {
   return c;
 }
 
-// the ground, Dead Cells' way: dark and cool so what stands on it glows against it. Cold slate dirt in three tones,
-// warm rust patches where the light catches, cracks in deep violet, and vivid moss
+// the ground: earth in three tones, broad patches of light and shade, packed dirt, cracks with a lit lip, moss, pebbles
 export function groundCanvas() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), r = seeded(1234), ri = (a, b) => Math.floor(a + r() * (b - a));
   const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x & 127, y & 127, w, h); };
-  px(0, 0, '#2a2832', 128, 128);
-  for (let i = 0; i < 1600; i++) px(ri(0, 128), ri(0, 128), r() < 0.5 ? '#32303a' : '#24222c');
-  for (let i = 0; i < 26; i++) { const x = ri(0, 124), y = ri(0, 124); for (let k = 0; k < 14; k++) px(x + ri(-4, 5), y + ri(-3, 4), r() < 0.5 ? '#4a3832' : '#5a4236', ri(1, 3), 1); }
-  for (let i = 0; i < 18; i++) { let x = ri(0, 128), y = ri(0, 128); for (let k = 0; k < ri(5, 14); k++) { px(x, y, '#15121e'); px(x + 1, y, '#3a3846'); x += ri(-1, 2); y += r() < 0.5 ? 1 : 0; } }
-  for (let i = 0; i < 30; i++) { const x = ri(0, 128), y = ri(0, 128); px(x, y, '#3e6a34'); px(x + 1, y - 1, '#6aa040'); if (r() < 0.5) px(x - 1, y, '#2c4a2c'); }
-  for (let i = 0; i < 40; i++) px(ri(0, 128), ri(0, 128), '#5a5866');
-  for (let x = 8; x < 120; x += 24) px(x, 63, '#6a5a44', 12, 2);
+  px(0, 0, '#3f3a34', 128, 128);
+  for (let i = 0; i < 9; i++) { const x = ri(0, 128), y = ri(0, 128), rr = ri(10, 22); for (let k = 0; k < rr * rr * 2; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * rr; px(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d * 0.7), i % 3 ? '#39342e' : '#48423a'); } }   // broad patches of light and shade
+  for (let i = 0; i < 1600; i++) px(ri(0, 128), ri(0, 128), r() < 0.5 ? '#46403a' : '#37322d');
+  for (let i = 0; i < 26; i++) { const x = ri(0, 124), y = ri(0, 124); for (let k = 0; k < 14; k++) px(x + ri(-4, 5), y + ri(-3, 4), r() < 0.5 ? '#5a4a38' : '#6a5640', ri(1, 3), 1); }
+  for (let i = 0; i < 18; i++) { let x = ri(0, 128), y = ri(0, 128); for (let k = 0; k < ri(5, 14); k++) { px(x, y, '#221d18'); px(x + 1, y, '#565046'); x += ri(-1, 2); y += r() < 0.5 ? 1 : 0; } }
+  for (let i = 0; i < 30; i++) { const x = ri(0, 128), y = ri(0, 128); px(x, y, '#5a6630'); px(x + 1, y - 1, '#7a8a40'); if (r() < 0.5) px(x - 1, y, '#3e4a24'); }
+  for (let i = 0; i < 40; i++) px(ri(0, 128), ri(0, 128), '#7a7266');
+  for (let x = 8; x < 120; x += 24) px(x, 63, '#7a6c48', 12, 2);
   return c;
 }

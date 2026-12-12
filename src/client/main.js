@@ -9,9 +9,11 @@ import { html, render, nothing } from 'lit-html';
 import nipplejs from 'nipplejs';
 import * as S from '../shared/sim.js';
 import * as L from '../shared/lore.js';   // the world's words, from LORE.md
-import { clean, canvasText, fade, layText } from './render/font.js';
+import { clean, canvasText, fade, layText, textW } from './render/font.js';
+import { F, fp, ring, dots, bar, panel, bolt, frag, flash, badge, glint } from './render/fine.js';
 import { SHAKE, SND, raiderSpr, sentrySpr, wardenSpr, crateSpr, vaultSpr, ITEMS, haulerSpr, relaySpr, frameSpr, remnantSpr, lightPool, HI } from './render/sprites.js';
 import { wallCanvas, groundCanvas } from './render/ruins.js';
+import { ART } from './render/art.js';
 import { ZZFX, SFX, sfx } from './audio.js';
 const PX = 3;                                    // screen px per art pixel
 const CREW_COL = '#5cf08a';                      // your crewmates: name tags, map dots and edge markers
@@ -28,11 +30,17 @@ const rng = S.seeded;
 // the title on the join screen
 (function drawTitle() {
   const t = document.getElementById('title'), g = t.getContext('2d');
-  t.width = 96 * HI; t.height = 22 * HI; t.style.width = '192px'; t.style.height = '44px'; g.scale(HI, HI);
+  t.width = 120 * HI; t.height = 22 * HI; t.style.width = '240px'; t.style.height = '44px'; g.scale(HI, HI);
   const put = (s, x, y) => g.drawImage(s, x, y, s.w, s.h);
-  put(raiderSpr('#ff5c5c', 0, false), 1, 6); put(raiderSpr('#3ddbd9', 0, true, false, false, true), 82, 6);   // a human drone and a Visitor's
-  canvasText(g, 'BRAKING LIGHT', 48, 6, 1, '#e8b830', 'center', '#2a1004');
-  g.fillStyle = '#c8641e'; g.fillRect(23, 14, 50, 1);
+  put(raiderSpr('#ff5c5c', 0, false), 1, 6); put(raiderSpr('#3ddbd9', 0, true, false, false, true), 106, 6);   // a human drone and a Visitor's
+  // the name in big letters, lit: a glint along their tops, their feet sunk into rust, on a dark drop
+  const lay = () => { const o = document.createElement('canvas'); o.width = t.width; o.height = t.height; const x = o.getContext('2d'); x.scale(HI, HI); return [o, x]; };
+  const [tc, tx] = lay(), [sc, sx] = lay();
+  canvasText(tx, 'BRAKING LIGHT', 60, 4, 2, '#e8b830', 'center', null);
+  tx.globalCompositeOperation = 'source-atop'; tx.fillStyle = '#fff0a0'; tx.fillRect(0, 4, 120, 1); tx.fillStyle = '#c8641e'; tx.fillRect(0, 9, 120, 2);
+  sx.drawImage(tc, 0, 0, 120, 22); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = '#2a1004'; sx.fillRect(0, 0, 120, 22);
+  g.drawImage(sc, 0, 1, 120, 22); g.drawImage(sc, 1, 1, 120, 22); g.drawImage(tc, 0, 0, 120, 22);
+  g.fillStyle = '#c8641e'; g.fillRect(24, 14, 72, 1); g.fillStyle = '#5a2a0a'; g.fillRect(24, 15, 72, 0.5);
 })();
 // kept on the phone: your salvage stash, Seal Cores, persistent gear Locker (Stash), Blueprints, Rig Energy Bench,
 // Rig Combat Mods, Relic Archive, Plating, Buyer Standing, and your run of days with an extraction
@@ -1076,12 +1084,12 @@ const hudBoxes = () => {
 };
 const sticksEl = document.getElementById('sticks');
 const FX = {
-  h: [['#fff4c0', '#ffb030', '#ff6a2a'], 40, 0.25, 1], w: [['#8a8278', '#5a544c'], 20, 0.3, 1],
-  ar: [['#e0f4ff', '#7ab8ff', '#3da0ff'], 48, 0.28, 1], cr: [['#ffffff', '#ffe870', '#ffb830'], 52, 0.3, 1],
-  c: [['#ffffff', '#bfe0ff', '#7ab8ff'], 90, 0.35, 1],
+  h: [['#fff4c0', '#ffb030', '#ff6a2a'], 40, 0.25, 1, true], w: [['#8a8278', '#5a544c'], 20, 0.3, 1],
+  ar: [['#e0f4ff', '#7ab8ff', '#3da0ff'], 48, 0.28, 1, true], cr: [['#ffffff', '#ffe870', '#ffb830'], 52, 0.3, 1, true],
+  c: [['#ffffff', '#bfe0ff', '#7ab8ff'], 90, 0.35, 1, true],
   x: [['#c03028', '#6a1a14', '#3a2a20', '#8a7a5c'], 30, 0.7, 2],
   stim: [['#ffd23f'], 2, 0.3, 1],
-  sp: [['#fff4c0', '#ffd27a', '#ff9a3a'], 70, 0.2, 1],   // sparks off a wall
+  sp: [['#fff4c0', '#ffd27a', '#ff9a3a'], 70, 0.2, 1, true],   // sparks off a wall (true: drawn as streaks along their flight)
   dust: [['#8a7a5c', '#6a5e48', '#a89878'], 18, 0.35, 1],
   smoke: [['#4a4440', '#5a544c', '#3a3430'], 6, 0.5, 2],
 };
@@ -1148,19 +1156,20 @@ class Battle {
     this.U = PX / zoom;
     const vc = document.createElement('canvas'); vc.width = this.LW; vc.height = this.LH;
     const vx = vc.getContext('2d'), vg = vx.createRadialGradient(this.LW / 2, this.LH / 2, Math.min(this.LW, this.LH) * 0.35, this.LW / 2, this.LH / 2, Math.max(this.LW, this.LH) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(8,6,28,0.7)');   // (a deep navy edge: the city at night) vx.fillStyle = vg; vx.fillRect(0, 0, this.LW, this.LH);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(16,8,2,0.62)');   // (a dark warm edge framing the scene)
+    const gr = this.ctx.createLinearGradient(0, 0, this.LW, this.LH); gr.addColorStop(0, '#fff0d8'); gr.addColorStop(1, '#d8d4c8'); this.grade = gr; vx.fillStyle = vg; vx.fillRect(0, 0, this.LW, this.LH);
     this.vignette = vc;
     if (sticks) sticks.place();
   }
 
   // a burst flies out fast and then hangs (drag, in the particle loop); given an angle, most of it sprays that way
   burst(kind, x, y, n, ang = null, cone = 0.7) {
-    const [cols, sp, life, sz] = FX[kind];
+    const [cols, sp, life, sz, streak] = FX[kind];
     for (let i = 0; i < n; i++) {
       const aimed = ang !== null && Math.random() < 0.75;
       const a = aimed ? ang + (Math.random() - 0.5) * 2 * cone : Math.random() * Math.PI * 2;
       const v = sp * 2.2 * (aimed ? 0.5 + Math.random() * 0.8 : 0.3 + Math.random() * 0.7), dur = life * (0.6 + Math.random() * 0.6);
-      this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, dur, col: cols[(Math.random() * cols.length) | 0], sz });
+      this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, dur, col: cols[(Math.random() * cols.length) | 0], sz: sz * 2 - (Math.random() < 0.4 ? 1 : 0), streak });   // (sz: fine px)
     }
     if (this.parts.length > 260) this.parts.splice(0, this.parts.length - 260);
   }
@@ -1543,20 +1552,20 @@ class Battle {
     const size = room ? room.state.size : 3000, half = size / 2, P = v => Math.round(v / U), PAD = 12;
     const wx0 = ci * DECOR, wy0 = cj * DECOR, X0 = P(wx0) - PAD, Y0 = P(wy0) - PAD, side = Math.ceil(DECOR / U) + 2 * PAD;
     const r = rng((this.decorSeed ^ Math.imul(ci + 1013, 73856093) ^ Math.imul(cj + 2027, 19349663)) | 0);
-    const cv = document.createElement('canvas'); cv.width = cv.height = side;
+    const cv = document.createElement('canvas'); cv.width = cv.height = side * HI;   // (baked at the fine grid: the wrecks in it are hand-drawn at it)
     const cx = cv.getContext('2d'), g = {
       fillStyle(c, a = 1) { cx.fillStyle = `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`; },
-      fillRect(x, y, w, h) { cx.fillRect(x - X0, y - Y0, w, h); },
+      fillRect(x, y, w, h) { cx.fillRect((x - X0) * HI, (y - Y0) * HI, w * HI, h * HI); },
     };
     const inMap = (x, y, m = 0) => Math.abs(x) < half - m && Math.abs(y) < half - m;
     const open = (x, y, m) => inMap(x, y) && !S.inWalls(phys, x, y, m);
-    const dots = (rows, pal, X, Y) => rows.forEach((row, j) => [...row].forEach((ch, i) => { if (pal[ch] !== undefined) { g.fillStyle(pal[ch], 1); g.fillRect(X + i, Y + j, 1, 1); } }));
+    const dots = (rows, pal, X, Y) => rows.forEach((row, j) => [...row].forEach((ch, i) => { if (pal[ch] !== undefined) { g.fillStyle(pal[ch], 1); cx.fillRect((X - X0) * HI + i, (Y - Y0) * HI + j, 1, 1); } }));   // (fine-grid rows)
     const near = (x, y) => districtOf(x + (r() - 0.5) * 160, y + (r() - 0.5) * 160);
-    const WASH = { downtown: [0x262a30, 0.22], ruins: [0x6a4a36, 0.16], yard: [0x4a4c42, 0.2], plaza: [0x7a6a4c, 0.16] };
+    const WASH = { downtown: [0x3a4450, 0.24], ruins: [0x7a4a30, 0.2], yard: [0x4e5a3a, 0.22], plaza: [0x8a7040, 0.2] };   // each district its own tint: slate downtown, rust ruins, olive yard, ochre plaza
     const C = Math.max(4, Math.round(36 / U)), px0 = Math.ceil(P(wx0) / C) * C, py0 = Math.ceil(P(wy0) / C) * C;
     for (let y = py0; y < P(wy0 + DECOR); y += C) for (let x = px0; x < P(wx0 + DECOR); x += C) {
       if (!inMap(x * U, y * U)) continue;
-      const w = WASH[near(x * U, y * U)]; if (w) { g.fillStyle(w[0], w[1]); g.fillRect(x, y, C, C); }
+      const w = WASH[near(x * U, y * U)]; if (w) { const X = x * U, Y = y * U, n = Math.sin(X * 0.004 + Math.sin(Y * 0.003) * 2) * Math.sin(Y * 0.005 + 1.7) * 0.5 + Math.sin((X - Y) * 0.0021) * 0.5; g.fillStyle(w[0], w[1] * (0.85 + 0.6 * n)); g.fillRect(x, y, C, C); }   // (rising and falling smoothly over the city, so the floor has broad light and dark, not one flat colour)
     }
     const count = per => { const n = DECOR * DECOR / per; return Math.floor(n) + (r() < n % 1 ? 1 : 0); };
     const spots = per => Array.from({ length: count(per) }, () => ({ x: wx0 + r() * DECOR, y: wy0 + r() * DECOR })).filter(s => inMap(s.x, s.y, 20));
@@ -1600,13 +1609,12 @@ class Battle {
       const col = [0xe8e0f0, 0xb8c8ff, 0xf0d8a0][Math.floor(r() * 3)];
       for (let k = 0; k < 4; k++) { const X = P(s.x) + Math.round((r() - 0.5) * 6), Y = P(s.y) + Math.round((r() - 0.5) * 4); g.fillStyle(0x4e6a30, 1); g.fillRect(X, Y + 1, 1, 1); g.fillStyle(col, 1); g.fillRect(X, Y, 1, 1); }
     }
-    const HUSK = ['..kkk.......', '.kaaakkk....', 'kaeAakaak.kk', '.kaaakAAkkak', '..kkk.kkk.kk'];
-    const SHELL = ['..kkkkk..', '.kAaaaAk.', 'kAaedeaAk', '.kAaaaAk.', 'k.kk.kk.k'];
+    const HUSK = ART.HUSK, SHELL = ART.SHELL;
     for (const s of spots(1.2e6)) {
       if (!open(s.x, s.y, 24) || !inMap(s.x, s.y, 40)) continue;
       const X = P(s.x), Y = P(s.y), vis = r() < 0.5;
       g.fillStyle(0x000000, 0.25); g.fillRect(X - 1, Y + 4, vis ? 11 : 14, 2);
-      dots(vis ? SHELL : HUSK, vis ? { k: 0x161c1e, a: 0x34444a, A: 0x24303a, e: 0x3a5a5e, d: 0x0b0f10 } : { k: 0x1a1816, a: 0x7c7a76, A: 0x5a5854, e: 0x4a3028 }, X, Y);
+      dots(vis ? SHELL : HUSK, vis ? { k: 0x14100c, a: 0x34444a, A: 0x24303a, e: 0x3a5a5e, d: 0x0b0f10 } : { k: 0x14100c, h: 0x9a9890, a: 0x7c7a76, A: 0x5a5854, e: 0x4a3028 }, X, Y);
       g.fillStyle(0x5a6e34, 1); g.fillRect(X + 2, Y + 4, 2, 1); g.fillRect(X + 6, Y + 3, 1, 2);
     }
     return { cv, X0, Y0 };
@@ -1622,7 +1630,7 @@ class Battle {
         made++; ch = this.decorChunk(ci, cj, U); this.decorChunks.set(k, ch);
         if (this.decorChunks.size > 24) this.decorChunks.delete(this.decorChunks.keys().next().value);
       }
-      c.drawImage(ch.cv, ch.X0, ch.Y0);
+      c.drawImage(ch.cv, ch.X0, ch.Y0, ch.cv.width / HI, ch.cv.height / HI);
     }
   }
 
@@ -1707,7 +1715,7 @@ class Battle {
     const vx0 = this.camX - (w / 2 + 40) * U / PX, vx1 = this.camX + (w / 2 + 40) * U / PX, vy0 = this.camY - (h / 2 + 40) * U / PX, vy1 = this.camY + (h / 2 + 40) * U / PX;
     this.drawDecor(c, vx0, vy0, vx1, vy1, U);
     // the ground and its decor graded down into the cool and dark, under everything that stands on it (Dead Cells' look: bright figures on a moody floor)
-    c.globalCompositeOperation = 'multiply'; fillR(c, -ox, -oy, LW, LH, '#9c98c0'); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    c.save(); c.translate(-ox, -oy); c.globalCompositeOperation = 'multiply'; c.fillStyle = this.grade; c.fillRect(0, 0, LW, LH); c.restore();   // (warm sunlight at the top left, cooler dust at the bottom right)
     fillR(c, M0 - LW, M0 - LH, M1 - M0 + 2 * LW, LH, '#0c0804', 0.62);
     fillR(c, M0 - LW, M1, M1 - M0 + 2 * LW, LH, '#0c0804', 0.62);
     fillR(c, M0 - LW, M0, LW, M1 - M0, '#0c0804', 0.62);
@@ -1718,8 +1726,8 @@ class Battle {
     for (const d of this.decals) {
       if (d.x < vx0 || d.x > vx1 || d.y < vy0 || d.y > vy1) continue;
       const X = P(d.x), Y = P(d.y);
-      if (d.k === 'o') fillR(c, X, Y, d.s, d.s, '#0e0b08', 0.8);
-      else if (d.k === 'c') fillR(c, X, Y, 1, 1, '#c8a040');
+      if (d.k === 'o') { fp(c, X, Y, '#0e0b08', 0.8, d.s + 1, d.s + 1); fp(c, X, Y + (d.s + 1) * F, '#6a5e4c', 0.35, d.s + 1, 1); }   // a pock, its lower lip catching light
+      else if (d.k === 'c') { fp(c, X, Y, '#c8a040', 1, 2, 1); fp(c, X, Y, '#f0d888', 1); }
       else { fillR(c, X - 4, Y - 1, 9, 4, '#1a1714'); fillR(c, X - 3, Y - 2, 3, 2, '#4a4440'); fillR(c, X + 1, Y, 3, 2, '#4a4440'); fillR(c, X, Y - 1, 1, 1, '#7a2a1a'); }
     }
     // wall shadows
@@ -1730,14 +1738,15 @@ class Battle {
     // extraction pads
     st.pads.forEach((d, i) => {
       if (d.x + PAD_R < vx0 - 200 || d.x - PAD_R > vx1 + 200 || d.y + PAD_R < vy0 - 200 || d.y - PAD_R > vy1 + 200) { if (this.calls) this.calls[i] = d.call ? 1 : 0; return; }
-      const X = P(d.x), Y = P(d.y), r = PAD_R / U, n = Math.round(r * 3), on = d.open, closing = on && !d.call && d.out <= 20;
+      const X = P(d.x), Y = P(d.y), r = PAD_R / U, on = d.open, closing = on && !d.call && d.out <= 20;
       const col = d.call ? '#bff8ff' : closing ? '#ff9a5a' : on ? '#8ce36a' : '#8a8070';
       if (d.call && !(this.calls ||= {})[i]) { this.calls[i] = 1; if (Math.hypot(d.x - this.camX, d.y - this.camY) < 1400) sfx('lift', 0.6); } else if (!d.call && this.calls) this.calls[i] = 0;
       c.globalAlpha = d.call ? 0.25 + 0.12 * Math.sin(now / 90) : on ? 0.18 + 0.06 * Math.sin(now / 200) : 0.1;
       c.fillStyle = col; c.beginPath(); c.arc(X, Y, r, 0, Math.PI * 2); c.fill();
       c.globalAlpha = on ? 0.6 + 0.3 * Math.sin(now / 200) : 0.6;
-      for (let j = 0; j < n; j += 2) { const a = (j / n) * Math.PI * 2 + (on ? now / (d.call ? 300 : 1500) : 0); c.fillRect(Math.round(X + Math.cos(a) * r), Math.round(Y + Math.sin(a) * r), 1, 1); }
-      fillR(c, X - 2, Y, 5, 1, col, 0.8); fillR(c, X, Y - 2, 1, 5, col, 0.8); c.globalAlpha = 1;
+      const pa = on ? 0.6 + 0.3 * Math.sin(now / 200) : 0.6;
+      ring(c, X, Y, r, col, pa, 1, [3, 3], on ? now / (d.call ? 300 : 1500) : 0); ring(c, X, Y, r - F, '#120c08', pa * 0.5, 1, [3, 3], on ? now / (d.call ? 300 : 1500) : 0);
+      fp(c, X - 2, Y, col, 0.8, 10, 1); fp(c, X, Y - 2, col, 0.8, 1, 10); fp(c, X - F, Y - F, '#ffffff', 0.7, 3, 3); c.globalAlpha = 1;
       const mine = d.call && self.s === 'in' && self.ext > 0 && Math.hypot(d.x - self.x, d.y - self.y) < PAD_R + 10;
       if (!mine) lab(X, Y + Math.round(r) + 3, d.call ? `LIFT IN ${d.call}: STAND HERE` : closing ? `PAD CLOSES IN ${d.out}` : d.open ? 'EXTRACT HERE' : `PAD OPENS IN ${d.in}`, d.call ? '#bff8ff' : closing ? '#ff9a5a' : d.open ? '#8ce36a' : '#c8bca0', d.call || closing ? 75 : 55);
     });
@@ -1755,17 +1764,17 @@ class Battle {
       drawSpr(ITEMS[it.k](it.v), X, Y);
       if (it.k === 'g') {
         const ti = it.t || 1;
-        if (ti > 1) fillR(c, X - 4, Y0 + 2, 9, 1, ti === 3 ? '#ffd23f' : '#4da6ff', 0.75);
-        if ((now + it.x * 7) % (ti === 3 ? 600 : 1400) < 140) fillR(c, X + 2, Y - 6, 1, 1, ti === 3 ? '#ffd23f' : ti === 2 ? '#7fc8ff' : '#fff');
+        if (ti > 1) { fp(c, X - 4, Y0 + 2, ti === 3 ? '#ffd23f' : '#4da6ff', 0.75, 18, 1); fp(c, X - 3, Y0 + 2 + F, ti === 3 ? '#8a6a10' : '#1a4a8a', 0.6, 14, 1); }
+        if ((now + it.x * 7) % (ti === 3 ? 600 : 1400) < 140) glint(c, X + 2, Y - 6, ti === 3 ? '#ffd23f' : ti === 2 ? '#7fc8ff' : '#fff');
         if (near === id && GEAR[it.v]) lab(X, Y + 5, GEAR[it.v].name + tierShort(ti), ti === 3 ? '#ffd23f' : GEAR[it.v].color, 60);
       } else if (it.k === 'c') {
-        if ((now + it.x * 5) % 800 < 160) fillR(c, X + 1, Y - 5, 1, 1, '#7fe0ff');
+        if ((now + it.x * 5) % 800 < 160) glint(c, X + 1, Y - 5, '#7fe0ff');
       } else if (it.k === 'm') {
         const mat = S.MATERIALS[it.v];
-        if ((now + it.x * 5) % 900 < 150) fillR(c, X + 2, Y - 5, 1, 1, '#fff3cf');
+        if ((now + it.x * 5) % 900 < 150) glint(c, X + 2, Y - 5, '#fff3cf');
         if (mat && (mat.boss || Math.hypot(it.x - sp.rx, it.y - sp.ry) < 180)) lab(X, Y + 5, mat.name, mat.color, mat.boss ? 50 : 30);
       } else if (it.k === 'd') {
-        if ((now + it.x * 5) % 1100 < 140) fillR(c, X + 2, Y - 5, 1, 1, '#fff');
+        if ((now + it.x * 5) % 1100 < 140) glint(c, X + 2, Y - 5, '#fff');
         if (near === id && S.MODS[it.v]) lab(X, Y + 5, `MOD: ${S.MODS[it.v].name}`, S.MODS[it.v].color, 60);
       }
     });
@@ -1786,11 +1795,10 @@ class Battle {
     // the ring to stand in for your step's place: dashed and pulsing while you're outside it, solid once you're in
     const holdRing = (m, X, Y, dme) => {
       const done = heldMark(self, m), live = m.on && Math.floor(now / 200) % 2 === 0, inside = dme < HOLD_R;
-      c.globalAlpha = done ? 0.3 : inside ? 0.85 : 0.6 + 0.25 * Math.sin(now / 220); c.strokeStyle = done ? '#8a8270' : live ? '#ffffff' : '#8ce36a';
-      if (!done && !inside) c.setLineDash([3, 2]);
-      c.beginPath(); c.arc(X, Y, HOLD_R / U, 0, 6.283); c.stroke(); c.setLineDash([]);
-      if (!done) { c.globalAlpha *= 0.5; c.beginPath(); c.arc(X, Y, HOLD_R / U - 1, 0, 6.283); c.stroke(); }   // (doubled: it reads on the brown ground)
-      fillR(c, X - 1, Y - 1, 3, 3, c.strokeStyle); c.globalAlpha = 1;
+      const ha = done ? 0.3 : inside ? 0.85 : 0.6 + 0.25 * Math.sin(now / 220), hc = done ? '#8a8270' : live ? '#ffffff' : '#8ce36a', dash = !done && !inside ? [6, 4] : null;
+      ring(c, X, Y, HOLD_R / U, hc, ha, 1, dash, now / 4000);
+      if (!done) { ring(c, X, Y, HOLD_R / U - F, hc, ha * 0.5, 1, dash, now / 4000); ring(c, X, Y, HOLD_R / U + F, '#120c08', ha * 0.5, 1, dash, now / 4000); }   // (doubled, with a dark edge: it reads on the brown ground)
+      glint(c, X, Y, hc, ha);
       return done;
     };
     for (const m of st.marks) {
@@ -1806,20 +1814,19 @@ class Battle {
         const water = /WATER/.test(m.n), hurt = m.on && Math.floor(now / 90) % 2 === 0;
         sortables.push({ y: m.y / U, fn: () => { fillR(c, X - 9, Y + 3, 18, 2, '#000', 0.5); drawSpr(haulerSpr(water, hurt), X, Y + 4); } });
         tag([X, Y - 16, m.n, water ? '#7fc8ff' : '#e8a040']);
-        fillR(c, X - 9, Y - 11, 19, 3, '#0b0a08'); fillR(c, X - 8, Y - 10, Math.max(1, Math.round(17 * m.v / 100)), 1, m.v < 30 ? '#ff5a3a' : '#8ce36a');
+        bar(c, X - 9, Y - 11, 19, 3, m.v / 100, m.v < 30 ? '#ff5a3a' : '#8ce36a');
       } else if (m.k === 'haulgate') {   // where the next hauler sets out: shown to a rig out to guard it
         if (wantK !== 'hauler') continue;
-        c.globalAlpha = 0.45 + 0.25 * Math.sin(now / 220); c.strokeStyle = '#7fc8ff'; c.setLineDash([3, 2]);
-        c.beginPath(); c.arc(X, Y, 60 / U, 0, 6.283); c.stroke(); c.setLineDash([]); fillR(c, X - 1, Y - 1, 3, 3, '#7fc8ff'); c.globalAlpha = 1;
+        const ga = 0.45 + 0.25 * Math.sin(now / 220); ring(c, X, Y, 60 / U, '#7fc8ff', ga, 1, [6, 4]); glint(c, X, Y, '#7fc8ff', ga);
         tag([X, Y - 14, `${m.n} SETS OUT HERE`, '#7fc8ff']);
       } else if (m.k === 'ward') {   // a site a guard set running: a pulsing ring and its health
-        c.globalAlpha = 0.35 + 0.25 * Math.sin(now / 160); c.strokeStyle = m.on ? '#ff5a3a' : '#7fc8ff'; c.beginPath(); c.arc(X, Y, 40 / U, 0, 6.283); c.stroke(); c.globalAlpha = 1;
+        ring(c, X, Y, 40 / U, m.on ? '#ff5a3a' : '#7fc8ff', 0.35 + 0.25 * Math.sin(now / 160)); c.globalAlpha = 1;
         tag([X, Y - 20, `${m.n}: RUNNING`, '#7fc8ff']);
-        fillR(c, X - 9, Y - 15, 19, 3, '#0b0a08'); fillR(c, X - 8, Y - 14, Math.max(1, Math.round(17 * m.v / 100)), 1, m.v < 30 ? '#ff5a3a' : '#8ce36a');
+        bar(c, X - 9, Y - 15, 19, 3, m.v / 100, m.v < 30 ? '#ff5a3a' : '#8ce36a');
       } else if (m.k === 'relay') {
         sortables.push({ y: m.y / U, fn: () => drawSpr(relaySpr(m.on && Math.floor(now / 200) % 2 === 0), X, Y + 2) });
         if (m.k === wantK && launchedJob.goal === 'hold') holdRing(m, X, Y, dme);
-        else if (m.on) { c.globalAlpha = 0.5; c.strokeStyle = '#7fe0ff'; c.beginPath(); c.arc(X, Y, 60 / U, 0, 6.283); c.stroke(); c.globalAlpha = 1; }
+        else if (m.on) { ring(c, X, Y, 60 / U, '#7fe0ff', 0.5); c.globalAlpha = 1; }
         if (dme < 500) tag([X, Y - 12, m.on ? 'RELAY ROOM: HELD' : 'RELAY ROOM', m.on ? '#7fe0ff' : '#a8b8c0']);
       } else if (m.k === 'wreck') {
         sortables.push({ y: m.y / U, fn: () => drawSpr(frameSpr(m.v), X, Y + 3) });
@@ -1833,7 +1840,7 @@ class Battle {
         const logged = cityHas(r.id, self.side || side);
         sortables.push({ y: m.y / U, fn: () => {
           drawSpr(remnantSpr(r.at), X, Y + 2);
-          if (!logged && Math.floor(now / 420) % 3 === 0) fillR(c, X + 3, Y - 4, 1, 1, '#fff6d0');
+          if (!logged && Math.floor(now / 420) % 3 === 0) glint(c, X + 3, Y - 4, '#fff6d0');
         } });
         if (dme < (logged ? 160 : 340)) tag([X, Y - 9, r.name, logged ? '#8a8270' : '#e8dcb8']);
         if (!logged && dme < REMNANT_NEAR && self.s === 'in') {
@@ -1863,17 +1870,18 @@ class Battle {
       const hot = now - (this.heat[p.id] ?? -1e9), hotK = hot < 450 ? 1 - hot / 450 : 0;
       const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (ca < 0 ? -2 : 2) - Math.round(ca * rk), gy = Y - 3 - bob - Math.round(sa * rk);
       const drawGun = () => {
-        for (let i = 2; i < 8; i++) fillR(c, Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1, i === 7 ? ((GEAR[p.weapon] || {}).color || '#cccccc') : '#1e1c1a');
-        if (hotK > 0) for (let i = 5; i < 8; i++) fillR(c, Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1, hotK > 0.5 ? '#ffb030' : '#c04018', hotK * (i - 4) / 3);
+        // the barrel, on the fine grid: dark, a pixel of metal lit along its top, the gun's own colour at the muzzle
+        const gc = (GEAR[p.weapon] || {}).color || '#cccccc';
+        for (let i = 4; i < 16; i++) { const x = gx + ca * i * F, y = gy + sa * i * F; fp(c, x, y + F, '#140f0a'); fp(c, x, y, i >= 13 ? gc : i > 5 ? '#5a544a' : '#3a3530'); }
+        if (hotK > 0) for (let i = 10; i < 16; i++) fp(c, gx + ca * i * F, gy + sa * i * F, hotK > 0.5 ? '#ffb030' : '#c04018', hotK * (i - 9) / 6);
+        c.globalAlpha = 1;
         // the heavy guns wind up: as your next shot comes ready, two sparks close in on the muzzle
         if (p.id === me && heavy && cool > 0 && cool < 0.2 && !mag.rl) {
           const fx = gx + ca * 9, fy = gy + sa * 9, r = 1 + cool * 25;
-          for (const j of [-1, 1]) fillR(c, Math.round(fx - sa * j * r), Math.round(fy + ca * j * r), 1, 1, '#fff4c0', 1 - cool * 4);
+          for (const j of [-1, 1]) glint(c, fx - sa * j * r, fy + ca * j * r, '#fff4c0', 1 - cool * 4);
         }
         if (shotAgo < 60) {
-          const fx = Math.round(gx + ca * 10), fy = Math.round(gy + sa * 10), big = p.weapon === 'scatter' || p.weapon === 'rail';
-          for (const j of [-1, 0, 1]) fillR(c, Math.round(fx + Math.cos(aim + j * 0.6) * (big ? 4 : 3)), Math.round(fy + Math.sin(aim + j * 0.6) * (big ? 4 : 3)), 1, 1, '#ffb030');
-          fillR(c, fx - 1, fy - 1, big ? 3 : 2, big ? 3 : 2, '#fff4c0');
+          flash(c, gx + ca * 8.5, gy + sa * 8.5, aim, p.weapon === 'scatter' || p.weapon === 'rail', shotAgo < 30 ? 0 : 1);
         }
       };
       sortables.push({ y: s.ry / U, fn: () => { if (gunBehind) drawGun(); if (sv && sv.sq) drawSquash(spr, X, Y + 4 - bob); else drawSpr(spr, X, Y + 4 - bob); if (!gunBehind) drawGun(); } });
@@ -1891,11 +1899,26 @@ class Battle {
     });
     sortables.sort((a, b) => a.y - b.y);
     for (const s of sortables) s.fn();
+    // the air: embers, sparks and motes drifting up through it (Dead Cells' scenes are never still), added on at the
+    // fine grid. They're fixed in the world, so they slide by as the camera moves
+    {
+      const MW = LW + 40, MH = LH + 40, x0 = camAx - LW / 2 - 20, y0 = camAy - LH / 2 - 20, tt = now / 1000;
+      const fr = v => v - Math.floor(v), mod = (v, m) => ((v % m) + m) % m, MOTE = ['#ff9a40', '#ff9a40', '#ffc070', '#d8c8a0', '#a0a080'];
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 48; i++) {
+        const h1 = fr(Math.sin(i * 127.1) * 43758.5), h2 = fr(Math.sin(i * 311.7) * 43758.5), h3 = fr(Math.sin(i * 74.7) * 43758.5);
+        const X = x0 + mod(h1 * 9000 + Math.sin(tt * (0.6 + h3) + i) * 6 - x0, MW), Y = y0 + mod(h2 * 9000 - tt * (5 + 10 * h3) - y0, MH);
+        const col = MOTE[(h3 * MOTE.length) | 0], a = 0.35 + 0.35 * Math.sin(tt * (2 + 3 * h1) + i);
+        const fx = Math.round(X * HI) / HI, fy = Math.round(Y * HI) / HI;
+        fillR(c, fx - 0.5, fy - 0.5, 1.5, 1.5, col, a * 0.35); fillR(c, fx, fy, 1 / HI, 1 / HI, col, Math.min(1, a + 0.3));
+      }
+      c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    }
 
     // top world layer: casings, crate bars, sentry sweeps, aim line, rings, hitmarkers, shots, particles, damage nums, floaters, rig bars
     this.casings = this.casings.filter(cs => {
       cs.t += fdt; cs.x += cs.vx * fdt; cs.y += cs.vy * fdt; cs.vz -= 320 * fdt; cs.z += cs.vz * fdt;
-      if (cs.z > 0) { fillR(c, P(cs.x), P(cs.y) - Math.round(cs.z / U) - 3, cs.sz || 1, cs.sz || 1, cs.col || '#e8c060'); return true; }
+      if (cs.z > 0) { const X = cs.x / U, Y = cs.y / U - cs.z / U - 3, sp = Math.floor(cs.t * 30) % 2; if (cs.col) fp(c, X, Y, cs.col, 1, cs.sz + 1, cs.sz + 1); else { fp(c, X, Y, '#c89838', 1, sp ? 2 : 1, sp ? 1 : 2); fp(c, X, Y, '#ffe8a0'); } c.globalAlpha = 1; return true; }   // (a brass casing, tumbling)
       if (cs.hop) { cs.hop--; cs.z = 0.1; cs.vz = -cs.vz * 0.35; cs.vx *= 0.5; cs.vy *= 0.5; return true; }
       if (this.decals.length < 600) this.decals.push({ x: cs.x, y: cs.y, k: cs.col ? 'o' : 'c', s: cs.sz || 1 }); return false;
     });
@@ -1906,7 +1929,7 @@ class Battle {
       if (d < nearCrateD) { nearCrateD = d; nearCrate = cr; }
     });
     st.crates.forEach(cr => {
-      if (!cr.open && cr.t > 0) { fillR(c, P(cr.x) - 5, P(cr.y) - 8, 11, 3, '#0b0a08'); fillR(c, P(cr.x) - 4, P(cr.y) - 7, Math.round(9 * Math.min(1, cr.t)), 1, cr.v ? '#bfe8ff' : '#e8b830'); }
+      if (!cr.open && cr.t > 0) bar(c, P(cr.x) - 5, P(cr.y) - 8, 11, 2.5, Math.min(1, cr.t), cr.v ? '#bfe8ff' : '#e8b830');
       const close = self.s === 'in' && !cr.open && Math.hypot(cr.x - self.x, cr.y - self.y) < 140;
       if (!cr.open && cr.t > 0) lab(P(cr.x), P(cr.y) + 6, cr.v ? 'CRACKING VAULT...' : 'SEARCHING...', cr.v ? '#bfe8ff' : '#e8b830', 65);
       else if (cr.v && !cr.open) lab(P(cr.x), P(cr.y) + 6, close ? 'VAULT: STAND CLOSE' : 'VAULT', '#bfe8ff', close ? 50 : 25);
@@ -1915,24 +1938,21 @@ class Battle {
     st.sentries.forEach((q, qid) => {
       const r = this.seen['s' + qid], X = Math.round(r.rx / U), Y = Math.round(r.ry / U), bob = Math.round(Math.sin(now / 300 + X) * 1), boss = !!q.e;   // (where the pass above drew it)
       const sw = q.on ? 0 : Math.sin(now / 700 + X) * 0.6;
-      c.globalAlpha = q.on ? 0.7 : 0.35; c.fillStyle = q.on ? '#ff3a2a' : boss ? '#ff9f2a' : '#ffc040';
-      for (let i = 6; i < (q.on ? (boss ? 48 : 40) : (boss ? 32 : 26)); i += 3) c.fillRect(Math.round(X + Math.cos(q.a + sw) * i), Math.round(Y - 5 + bob + Math.sin(q.a + sw) * i), 1, 1);
+      dots(c, X, Y - 5 + bob, q.a + sw, 6, q.on ? (boss ? 48 : 40) : (boss ? 32 : 26), 1.5, q.on ? '#ff3a2a' : boss ? '#ff9f2a' : '#ffc040', q.on ? 0.7 : 0.35);
       c.globalAlpha = 1;
       const kind = S.SENTRY_KINDS[q.k] || 'watcher';
       const flaring = q.ch > 0 && this.flaring?.[qid] > now;
       if (flaring) {   // a flare about to go up: a red light climbing out of it, blinking faster as it comes
         const f = q.ch / 100, H = 4 + Math.round(10 * f), on = Math.floor(now / (f > 0.6 ? 60 : 140)) % 2;
-        c.globalAlpha = 0.5 + 0.5 * f; c.fillStyle = '#ff3a2a';
-        for (let i = 0; i < H; i += 2) c.fillRect(X, Y - 9 + bob - i, 1, 1);
-        fillR(c, X - 1, Y - 10 + bob - H, 3, 3, on ? '#ffffff' : '#ff3a2a');
+        dots(c, X, Y - 9 + bob, -Math.PI / 2, 0, H, 1, '#ff3a2a', 0.5 + 0.5 * f);
+        glint(c, X, Y - 9 + bob - H, on ? '#ffffff' : '#ff3a2a');
         c.globalAlpha = 1;
       } else if (q.ch > 0) {   // winding up a move: what's coming shows, brighter as it comes, blinking just before
         // a lancer's (and the Warden's lance's) beam; a watcher's fan, as the cone it will sweep; a hound's lunge, as the line it will take
         const f = q.ch / 100, blink = f > 0.75 && Math.floor(now / 60) % 2;
         const [len, col, arms] = boss ? [400, '#ff2a2a', [-0.012, 0, 0.012]] : kind === 'watcher' ? [300, '#ffb020', [-0.32, -0.16, 0, 0.16, 0.32]] : kind === 'hound' ? [185, '#ff7a2a', [0]] : [380, '#ff2a2a', [0]];
         const L = Math.round(len / U);
-        c.globalAlpha = 0.25 + 0.6 * f; c.fillStyle = blink ? '#ffffff' : col;
-        for (const da of arms) for (let i = 6; i < L; i += f > 0.5 || arms.length > 1 ? (arms.length > 3 ? 3 : 1) : 2) c.fillRect(Math.round(X + Math.cos(q.a + da) * i), Math.round(Y - 5 + bob + Math.sin(q.a + da) * i), 1, 1);
+        for (const da of arms) dots(c, X, Y - 5 + bob, q.a + da, 6, L, f > 0.5 || arms.length > 1 ? (arms.length > 3 ? 2 : 0.5) : 1, blink ? '#ffffff' : col, 0.25 + 0.6 * f);
         c.globalAlpha = 1;
       }
       const top = Y - 1 - (boss ? wardenSpr(q.on, false) : sentrySpr(q.on, false, kind)).h;   // (the bar and label sit over each kind's own head)
@@ -1941,8 +1961,7 @@ class Battle {
       const hpMax = q.hpMax || 280;
       if (boss || q.hp < hpMax) {
         const bw = boss ? 17 : 11, bx = X - Math.floor(bw / 2), by = top - (boss ? 5 : 4) + bob;
-        fillR(c, bx, by, bw, 3, '#0b0a08'); fillR(c, bx + 1, by + 1, Math.max(1, Math.round((bw - 2) * Math.min(1, q.hp / hpMax))), 1, boss ? '#ff6a3a' : '#e8b830');
-        if (boss) for (const ph of [1 / 3, 2 / 3]) fillR(c, bx + 1 + Math.round((bw - 2) * ph), by, 1, 3, '#0b0a08');   // the Warden's three phases
+        bar(c, bx, by, bw, boss ? 3 : 2.5, Math.min(1, q.hp / hpMax), boss ? '#ff6a3a' : '#e8b830', boss ? [1 / 3, 2 / 3] : null);   // (the Warden's marks its three phases)
       }
     });
     if (this.shells && this.shells.length) {   // where mortar shells will land: a ring closing in on the spot
@@ -1951,8 +1970,7 @@ class Battle {
         const f = Math.min(1, (now - m.t0) / Math.max(1, m.t1 - m.t0)), X = Math.round(m.x / U), Y = Math.round(m.y / U), R = m.r / U;
         c.globalAlpha = 0.18 + 0.3 * f; c.fillStyle = m.drop ? '#ffb020' : '#ff3a2a';
         c.beginPath(); c.arc(X, Y, R * f, 0, 6.283); c.fill();
-        c.globalAlpha = 0.85; c.strokeStyle = Math.floor(now / 90) % 2 ? (m.drop ? '#ffb020' : '#ff3a2a') : '#ffd0c0'; c.lineWidth = 1;
-        c.beginPath(); c.arc(X, Y, R, 0, 6.283); c.stroke();
+        const rc = Math.floor(now / 90) % 2 ? (m.drop ? '#ffb020' : '#ff3a2a') : '#ffd0c0'; ring(c, X, Y, R, rc, 0.85); ring(c, X, Y, R - F, rc, 0.4);
         c.globalAlpha = 1;
         if (m.drop) lab(X, Y - 3, 'DROP', '#ffb020', 70);
       }
@@ -1964,8 +1982,8 @@ class Battle {
         const h = age < 0.8 ? 46 * age / 0.8 : 46 - 4 * (age - 0.8), fx = X + Math.round(Math.sin(age * 1.7) * 2), fy = Y - Math.round(h), fade = Math.min(1, left / 1.5);
         c.globalAlpha = (0.1 + 0.04 * Math.sin(now / 70)) * fade; c.fillStyle = '#ff3a2a';
         c.beginPath(); c.arc(fx, Y, 46, 0, 6.283); c.fill();
-        c.globalAlpha = 0.5 * fade; for (let i = 2; i < Math.min(h, 10); i += 2) c.fillRect(fx, fy + i, 1, 1);   // its trail
-        c.globalAlpha = fade; fillR(c, fx - 1, fy - 1, 3, 3, Math.floor(now / 80) % 2 ? '#ffffff' : '#ff3a2a', fade);
+        dots(c, fx, fy, Math.PI / 2, 2, Math.min(h, 12), 1, '#ff7a5a', 0.5 * fade);   // its trail
+        fp(c, fx - 1, fy - 1, '#ff3a2a', 0.5 * fade, 4, 4); glint(c, fx, fy, Math.floor(now / 80) % 2 ? '#ffffff' : '#ff3a2a', fade);
         c.globalAlpha = 1;
       }
     }
@@ -1980,24 +1998,28 @@ class Battle {
         const t = pos(lock), TX = Math.round(t.rx / U), TY = Math.round(t.ry / U) - 3;
         a = Math.atan2(TY - Y, TX - X); rr = Math.hypot(TX - X, TY - Y) - 6;
         const k = (crit ? 6 : 7) + (Math.floor(now / 120) % 2), col = crit ? '#ffd23f' : '#ff5a3a';
-        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { fillR(c, TX + sx * k - (sx > 0 ? 2 : 0), TY + sy * k, 3, 1, col); fillR(c, TX + sx * k, TY + sy * k - (sy > 0 ? 2 : 0), 1, 3, col); }
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {   // brackets, a fine line with a dark edge outside
+          const cx = TX + sx * k, cy = TY + sy * k, hx = sx < 0 ? cx : cx - 3 + F, vy = sy < 0 ? cy : cy - 3 + F;
+          fp(c, hx, cy + sy * F, '#120c08', 0.6, 6, 1); fp(c, cx + sx * F, vy, '#120c08', 0.6, 1, 6);
+          fp(c, hx, cy, col, 1, 6, 1); fp(c, cx, vy, col, 1, 1, 6);
+        }
+        c.globalAlpha = 1;
       }
       const al = lock ? 0.85 : 0.55;
-      c.globalAlpha = al; c.fillStyle = crit ? '#ffe880' : lock ? '#ffb090' : '#fff0c8';
-      for (let i = 8; i < Math.min(rr, rg); i += 4) c.fillRect(Math.round(X + Math.cos(a) * i), Math.round(Y + Math.sin(a) * i), 1, 1);
+      const ac = crit ? '#ffe880' : lock ? '#ffb090' : '#fff0c8';
+      for (let i = 8; i < Math.min(rr, rg); i += 3) { fp(c, X + Math.cos(a) * i, Y + Math.sin(a) * i, ac, al); fp(c, X + Math.cos(a) * (i + F), Y + Math.sin(a) * (i + F), ac, al * 0.5); }   // (dashes two fine pixels long)
       if (rr > rg) {
         const ca = Math.cos(a), sn = Math.sin(a), ex = X + ca * rg, ey = Y + sn * rg;
-        for (let k = -2; k <= 2; k++) c.fillRect(Math.round(ex - sn * k), Math.round(ey + ca * k), 1, 1);
-        c.fillStyle = lock ? '#ffb090' : '#fff0c8';
-        for (let i = Math.ceil(rg / 8) * 8 + 8; i < rr; i += 8) c.fillRect(Math.round(X + ca * i), Math.round(Y + sn * i), 1, 1);
+        for (let k = -4; k <= 4; k++) fp(c, ex - sn * k * F, ey + ca * k * F, ac, al);   // where its range ends: a fine bar across
+        dots(c, X, Y, a, Math.ceil(rg / 8) * 8 + 8, rr, 6, lock ? '#ffb090' : '#fff0c8', al);
       }
       c.globalAlpha = 1;
     }
     this.rings = this.rings.filter(r => now - r.t0 < (r.col ? 300 : 450));
     for (const r of this.rings) {
-      const dur = r.col ? 300 : 450, k = (now - r.t0) / dur, rad = 4 + (r.maxR || 36) * (1 - (1 - k) * (1 - k)), cx = P(r.x), cy = P(r.y) - 4, n = Math.ceil(rad * 2);
-      c.globalAlpha = 0.9 * (1 - k); c.fillStyle = r.col ? (k < 0.35 ? '#fff' : r.col) : (k < 0.4 ? '#fff0c0' : '#ff8a3a');
-      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; c.fillRect(Math.round(cx + Math.cos(a) * rad), Math.round(cy + Math.sin(a) * rad), 1, 1); }
+      const dur = r.col ? 300 : 450, k = (now - r.t0) / dur, rad = 4 + (r.maxR || 36) * (1 - (1 - k) * (1 - k)), cx = P(r.x), cy = P(r.y) - 4;
+      const rc = r.col ? (k < 0.35 ? '#fff' : r.col) : (k < 0.4 ? '#fff0c0' : '#ff8a3a');
+      ring(c, cx, cy, rad, rc, 0.9 * (1 - k)); if (k < 0.5) ring(c, cx, cy, rad - F, rc, 0.5 * (1 - 2 * k));   // (thick as it starts, thinning out)
     }
     this.marks = this.marks.filter(m => now - m.t < ((m.hf & (S.HIT.KILL | S.HIT.BREAK)) ? 280 : 190));
     for (const m of this.marks) {
@@ -2006,7 +2028,7 @@ class Battle {
       const col = (m.hf & S.HIT.KILL) ? '#ff3a2a' : (m.hf & S.HIT.BREAK) ? '#9ee8ff' : (m.hf & S.HIT.CRIT) ? '#ffd23f' : !(m.hf & S.HIT.HEALTH) ? '#7ab8ff' : '#fff';
       const r0 = Math.round((big ? 3 : 2) + k * 2), r1 = r0 + (big ? 4 : (m.hf & S.HIT.CRIT) ? 3 : 2);
       c.globalAlpha = Math.min(1, 1.2 * (1 - k)); c.fillStyle = col;
-      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let j = r0; j <= r1; j++) c.fillRect(mx + dx * j, my + dy * j, 1, 1);
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let j = r0 * 2; j <= r1 * 2; j++) { c.fillRect(mx + dx * j * F, my + dy * j * F, F, F); if (big && j < r1 * 2 - 1) c.fillRect(mx + dx * j * F + F, my + dy * j * F, F, F); }   // (fine strokes; a kill's are doubled)
     }
     c.globalAlpha = 1;
     this.shots = this.shots.filter(b => {
@@ -2032,11 +2054,9 @@ class Battle {
     });
     for (const b of this.shots) {
       const X = P(b.x), Y = P(b.y) - 3, l = Math.hypot(b.vx, b.vy) || 1;
-      if (b.k === 'frag') { fillR(c, X - 1, Y - 1, 3, 3, '#1a1410'); fillR(c, X, Y, 1, 1, Math.floor(now / 80) % 2 ? '#ff5a3a' : '#ffd27a'); continue; }
+      if (b.k === 'frag') { fp(c, X - 2 * F, Y + 3, '#000', 0.4, 5, 2); frag(c, X, Y, now); continue; }
       const tc = b.k === 'seal' ? ['#701010', '#ff3a2a', '#ffd0c0'] : b.k === 'nailer' ? ['#50586a', '#b0b8c8', '#f0f4ff'] : b.k === 'bouncer' ? ['#1a6a4a', '#5ad8a0', '#d8ffe8'] : b.beam ? ['#1a6a70', '#3ddbd9', '#d8ffff'] : ['#a05a1a', '#e8a040', '#ffe27a'];
-      const tl = l >= 1500 ? 5 : 3;
-      for (let i = tl; i > 0; i--) fillR(c, Math.round(X - (b.vx / l) * (i - 1) * 2), Math.round(Y - (b.vy / l) * (i - 1) * 2), 1, 1, tc[Math.min(2, Math.max(0, 3 - i))], i > 3 ? 0.5 : 1);
-      if (b.crit) fillR(c, X - 1, Y - 1, 3, 3, '#fff4a0'); else fillR(c, X, Y, 2, 2, tc[2]);
+      bolt(c, b.x / U, b.y / U - 3, b.vx / l, b.vy / l, tc, l >= 1500, b.crit);   // (at its true place, on the fine grid)
     }
     this.puffs = this.puffs.filter(f => {
       const age = now - f.t0; if (age > 380) return false;
@@ -2047,7 +2067,14 @@ class Battle {
       pt.t += fdt; if (pt.t >= pt.dur) return false;
       const dr = Math.exp(-7 * fdt); pt.vx *= dr; pt.vy *= dr;   // out fast, then hang
       pt.x += pt.vx * fdt; pt.y += pt.vy * fdt;
-      fillR(c, Math.round(pt.x), Math.round(pt.y), pt.sz, pt.sz, pt.col, 1 - 0.7 * (pt.t / pt.dur));
+      const k = pt.t / pt.dur, n = Math.max(1, Math.round(pt.sz * (1 - 0.5 * k)));   // (shrinking as it goes)
+      if (pt.streak) {   // a spark: a hot head and a pixel or two trailing back along its flight, shortening as it slows
+        const v = Math.hypot(pt.vx, pt.vy) || 1, tl = Math.min(3, Math.round(v / 40));
+        c.globalCompositeOperation = 'lighter';
+        for (let i = tl; i >= 1; i--) fp(c, pt.x - (pt.vx / v) * i * F, pt.y - (pt.vy / v) * i * F, pt.col, (1 - k) * (1 - i / (tl + 1)));
+        c.globalCompositeOperation = 'source-over';
+        fp(c, pt.x, pt.y, k < 0.3 ? '#fff8e0' : pt.col, 1 - 0.7 * k, n, n);
+      } else fp(c, pt.x, pt.y, pt.col, 1 - 0.7 * k, n, n);
       return true;
     });
     this.nums = this.nums.filter(n => now - n.t0 < NUM_LIFE);
@@ -2077,20 +2104,17 @@ class Battle {
     for (const p of players) if (p.s === 'in') {
       const s = pos(p), X = Math.round(s.rx / U), Y = Math.round(s.ry / U);
       if (p.ext > 0) {
-        c.fillStyle = '#8ce36a';
-        for (let i = 0; i < 24 * p.ext / 100; i++) { const a = -Math.PI / 2 + (i / 24) * Math.PI * 2; c.fillRect(Math.round(X + Math.cos(a) * 9), Math.round(Y - 2 + Math.sin(a) * 9), 1, 1); }
+        ring(c, X, Y - 2, 9, '#2a4a1a', 0.7); ring(c, X, Y - 2, 9, '#8ce36a', 1, p.ext / 100); ring(c, X, Y - 2, 9 - F, '#d8ffb0', 0.6, p.ext / 100); c.globalAlpha = 1;
       }
       const riv = p.id !== me && isRival(p);
       blocks.push([X - 7 + ox, Y - 17 + oy, 15, 6]);
       if (p.id !== me) lab(X, Y - 22, riv ? `${p.name} RIVAL` : p.name, crewmate(p) ? CREW_COL : riv ? (blink ? '#ff3a2a' : '#ff8a6a') : p.color, riv ? 95 : 90);   // (your own name you know)
-      if (crewmate(p)) { fillR(c, X - 1, Y - 28, 3, 3, '#0b0a08'); fillR(c, X, Y - 27, 1, 1, CREW_COL); }
-      fillR(c, X - 7, Y - 16, 15, 4, '#0b0a08'); fillR(c, X - 6, Y - 15, 13, 2, '#3a0c10');
-      fillR(c, X - 6, Y - 15, Math.max(1, Math.round(13 * p.hp / 100)), 2, p.hp < 30 && blink ? '#ff8a8a' : '#d8232e');
-      if (p.ar) fillR(c, X - 6, Y - 15, Math.max(1, Math.round(13 * p.ar / 100)), 1, '#7ab8ff');
-      if (p.id === me && p.rl) { fillR(c, X - 7, Y + 2, 15, 3, '#0b0a08'); fillR(c, X - 6, Y + 3, Math.max(1, Math.round(13 * p.rl / 100)), 1, '#e8dcc0'); }
+      if (crewmate(p)) badge(c, X, Y - 27, 1, CREW_COL);
+      bar(c, X - 7, Y - 16, 15, 3.5, p.hp / 100, p.hp < 30 && blink ? '#ff8a8a' : '#d8232e');
+      if (p.ar) { fp(c, X - 7 + F, Y - 16 + F, '#7ab8ff', 1, Math.max(1, Math.round(28 * p.ar / 100)), 1); c.globalAlpha = 1; }   // (armour: a blue line along the bar's top)
+      if (p.id === me && p.rl) bar(c, X - 7, Y + 2, 15, 2, p.rl / 100, '#e8dcc0');
       if (p.cp > 0) {   // a contract's action under way (watching, holding a relay, tying the cord): a ring of its own colour
-        c.fillStyle = '#7fe0ff';
-        for (let i = 0; i < 24 * p.cp / 100; i++) { const a = -Math.PI / 2 + (i / 24) * Math.PI * 2; c.fillRect(Math.round(X + Math.cos(a) * 12), Math.round(Y - 2 + Math.sin(a) * 12), 1, 1); }
+        ring(c, X, Y - 2, 12, '#1a3a4a', 0.7); ring(c, X, Y - 2, 12, '#7fe0ff', 1, p.cp / 100); ring(c, X, Y - 2, 12 - F, '#d8f8ff', 0.6, p.cp / 100); c.globalAlpha = 1;
       }
     }
     for (const [X, Y, t, col, pri] of this.markTags || []) lab(X, Y, t, col, pri ?? 40, t);   // (one tag per name: the nearest)
@@ -2103,7 +2127,7 @@ class Battle {
     if (by) { fillR(c, 0, 0, LW, by, '#0b0a08'); fillR(c, 0, LH - by, LW, by, '#0b0a08'); fillR(c, 0, by, LW, 1, '#3a342a'); fillR(c, 0, LH - by - 1, LW, 1, '#3a342a'); }
     fillR(c, 0, 0, LW, LH, '#ff8c3c', 0.07);
     c.fillStyle = '#e8c896'; c.globalAlpha = 0.35;
-    for (let i = 0; i < 24; i++) c.fillRect(Math.round(((i * 97 + now / (40 + i)) % (LW + 20)) - 10), Math.round((i * 53 + Math.sin(now / 900 + i) * 6 + now / 300) % LH), 1, 1);
+    for (let i = 0; i < 24; i++) c.fillRect(Math.round((((i * 97 + now / (40 + i)) % (LW + 20)) - 10) / F) * F, Math.round(((i * 53 + Math.sin(now / 900 + i) * 6 + now / 300) % LH) / F) * F, i % 3 ? F : 2 * F, F);
     // low on health: the edges pulse red with a heartbeat that quickens as it drops
     if (self.s === 'in' && self.hp > 0 && self.hp < 30) {
       const per = 450 + 450 * (self.hp / 30);
@@ -2137,19 +2161,19 @@ class Battle {
     const placedLabels = [], hudR = hudBoxes().map(el => [el.left / PX, el.top / PX, el.width / PX, el.height / PX]);
     blocks.push(...hudR);
     const edgeLabel = (str, mx, y, col) => {
-      const tw = clean(str).length * 4 - 1, cx = Math.max(X0 + tw / 2 + 4, Math.min(X1 - tw / 2 - 4, mx));
+      const tw = Math.ceil(textW(str)), cx = Math.max(X0 + tw / 2 + 4, Math.min(X1 - tw / 2 - 4, mx));
       let ly = y;
       // Keep top-right labels clear of minimap + killfeed
       if (cx > X1 - 68 && ly < 64) ly = Math.max(ly, 64);
       for (let k = 0; k < 8; k++) {
         const lx = cx - tw / 2 - 2;
-        const hit = placedLabels.some(b => Math.abs(cx - b.x) < (tw + b.w) / 2 + 4 && Math.abs(ly - b.y) < 9)
-          || hudR.some(r => lx < r[0] + r[2] && r[0] < lx + tw + 4 && ly - 1 < r[1] + r[3] && r[1] < ly + 6);   // (not under the HUD's plates and notes)
+        const hit = placedLabels.some(b => Math.abs(cx - b.x) < (tw + b.w) / 2 + 4 && Math.abs(ly - b.y) < 7)
+          || hudR.some(r => lx < r[0] + r[2] && r[0] < lx + tw + 4 && ly - 1 < r[1] + r[3] && r[1] < ly + 5);   // (not under the HUD's plates and notes)
         if (!hit) break;
-        ly += ly < LH / 2 ? 9 : -9;
+        ly += ly < LH / 2 ? 7 : -7;
       }
-      placedLabels.push({ x: cx, y: ly, w: tw }); blocks.push([Math.round(cx - tw / 2 - 2), ly - 1, tw + 4, 7]);
-      fillR(c, Math.round(cx - tw / 2 - 2), ly - 1, tw + 4, 7, '#0b0a08', 0.76); c.globalAlpha = 1;
+      placedLabels.push({ x: cx, y: ly, w: tw }); blocks.push([Math.round(cx - tw / 2 - 2), ly - 1, tw + 4, 6]);
+      panel(c, Math.round(cx - tw / 2 - 2), ly - 1, tw + 4, 6, col);
       canvasText(c, str, cx, ly, 1, col, 'center');
     };
     if (self.s === 'in') {
@@ -2157,8 +2181,8 @@ class Battle {
       const at = d && edge(P(d.x) + ox, P(d.y) + oy, 6, 7);
       if (at) {
         const [mx, my] = at;
-        fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, d.call ? (blink ? '#bff8ff' : '#3ddbd9') : d.open ? '#8ce36a' : '#8a8070');
-        fillR(c, mx - 1, my - 3, 1, 7, '#0b0a08'); fillR(c, mx - 3, my - 1, 7, 1, '#0b0a08');
+        badge(c, mx, my, 4, d.call ? (blink ? '#bff8ff' : '#3ddbd9') : d.open ? '#8ce36a' : '#8a8070');
+        fillR(c, mx - 0.5, my - 3, 1, 7, '#120c08'); fillR(c, mx - 3, my - 0.5, 7, 1, '#120c08');
         const far = Math.round(Math.hypot(d.x - self.x, d.y - self.y) / 100) * 100;
         edgeLabel(`${d.call ? `LIFT ${d.call}S` : d.open ? 'LIFT OPEN' : `PAD IN ${d.in}S`} ${far}M`, mx, my < LH / 2 ? my + 7 : my - 11, d.call ? '#bff8ff' : d.open ? '#8ce36a' : '#c8bca0');
       }
@@ -2166,14 +2190,14 @@ class Battle {
         if (v.open || Math.hypot(v.x - self.x, v.y - self.y) > VAULT_NEAR) return;   // (only the vaults near you: the city has dozens)
         const hot = v.t > 0, at2 = edge(P(v.x) + ox, P(v.y) + oy, 5, 6); if (!at2) return;
         const [mx, my] = at2;
-        fillR(c, mx - 3, my - 3, 7, 7, '#0b0a08'); fillR(c, mx - 2, my - 2, 5, 5, hot && blink ? '#ff5a3a' : '#6a86a8'); fillR(c, mx, my - 1, 1, 3, '#bfe8ff');
+        badge(c, mx, my, 3, hot && blink ? '#ff5a3a' : '#6a86a8'); fillR(c, mx, my - 1.5, 1, 3, '#bfe8ff');
         if (hot) edgeLabel('VAULT!', mx, my < LH / 2 ? my + 6 : my - 10, '#ff7a5a');
       });
       if (st.wup) {
         const at3 = edge(P(st.wx) + ox, P(st.wy) + oy, 6, 7);
         if (at3) {
           const [mx, my] = at3;
-          fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, st.whot && blink ? '#ff3a2a' : '#ff9f2a'); fillR(c, mx - 1, my - 1, 3, 3, '#0b0a08'); fillR(c, mx, my, 1, 1, '#ff3a2a');
+          badge(c, mx, my, 4, st.whot && blink ? '#ff3a2a' : '#ff9f2a'); fillR(c, mx - 1, my - 1, 3, 3, '#120c08'); glint(c, mx + 0.5, my + 0.5, '#ff3a2a');
           edgeLabel(st.wname || 'WARDEN', mx, my < LH / 2 ? my + 7 : my - 11, st.whot ? '#ff7a5a' : '#ffbf3f');
         }
       }
@@ -2181,7 +2205,7 @@ class Battle {
         if (p.s !== 'in' || !crewmate(p)) continue;
         const at6 = edge(P(p.x) + ox, P(p.y) + oy, 5, 6); if (!at6) continue;
         const [mx, my] = at6;
-        fillR(c, mx - 3, my - 3, 7, 7, '#0b0a08'); fillR(c, mx - 2, my - 2, 5, 5, CREW_COL); fillR(c, mx - 1, my - 1, 3, 3, p.color);
+        badge(c, mx, my, 3, CREW_COL); badge(c, mx, my, 1, p.color);
         edgeLabel(`${clean(p.name)} ${Math.round(Math.hypot(p.x - self.x, p.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 6 : my - 10, CREW_COL);
       }
       const wk = wreckLeft(self);
@@ -2189,7 +2213,7 @@ class Battle {
         const at7 = edge(P(wreck.x) + ox, P(wreck.y) + oy, 6, 7);
         if (at7) {
           const [mx, my] = at7;
-          fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, wk < 30 && blink ? '#ff3a2a' : '#ff9a5a');
+          badge(c, mx, my, 4, wk < 30 && blink ? '#ff3a2a' : '#ff9a5a');
           fillR(c, mx - 2, my - 2, 1, 1, '#0b0a08'); fillR(c, mx + 2, my - 2, 1, 1, '#0b0a08'); fillR(c, mx - 1, my - 1, 3, 3, '#0b0a08'); fillR(c, mx - 2, my + 2, 1, 1, '#0b0a08'); fillR(c, mx + 2, my + 2, 1, 1, '#0b0a08');
           edgeLabel(`YOUR WRECK ${Math.round(Math.hypot(wreck.x - self.x, wreck.y - self.y) / 100) * 100}M ${Math.floor(wk / 60)}:${String(Math.floor(wk % 60)).padStart(2, '0')}`, mx, my < LH / 2 ? my + 7 : my - 11, '#ff9a5a');
         }
@@ -2198,22 +2222,22 @@ class Battle {
       for (const m of contractMarks(st, self)) {
         const at8 = edge(P(m.x) + ox, P(m.y) + oy, 6, 7); if (!at8) continue;
         const [mx, my] = at8, col = markCol(m, blink);
-        fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, col); fillR(c, mx - 1, my - 1, 3, 3, '#0b0a08');
+        badge(c, mx, my, 4, col); fillR(c, mx - 1, my - 1, 3, 3, '#120c08');
         edgeLabel(`${m.k === 'cargo' ? `${m.n} CARRIED` : m.n} ${Math.round(Math.hypot(m.x - self.x, m.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 7 : my - 11, col);
       }
       const scanR = (GEAR[self.gadget] || {}).scan || 700;
       if (S.does(self.gadget) === 'scanner') for (const p of players) {
         if (p.s !== 'in' || p.id === me || Math.hypot(p.x - self.x, p.y - self.y) > scanR * S.sensorMult(self.gt)) continue;
         const at4 = edge(P(p.x) + ox, P(p.y) + oy, 4, 5); if (!at4) continue;
-        fillR(c, at4[0] - 3, at4[1] - 3, 7, 7, blink ? '#ff3a2a' : '#7a1a10'); fillR(c, at4[0] - 1, at4[1] - 1, 3, 3, p.color);
+        badge(c, at4[0], at4[1], 3, blink ? '#ff3a2a' : '#7a1a10'); badge(c, at4[0], at4[1], 1, p.color);
       }
       if (this.heard?.length) {
         this.heard = this.heard.filter(n => now - n.t < 900);
         for (const n of this.heard) {
           const at5 = edge(P(n.x) + ox, P(n.y) + oy, 4, 5); if (!at5) continue;
           const [mx, my] = at5, k = 1 - (now - n.t) / 900, a = Math.atan2(P(n.y) + oy - my, P(n.x) + ox - mx), ca = Math.cos(a), sn = Math.sin(a);
-          for (let i = -2; i <= 2; i++) fillR(c, Math.round(mx + ca * 2 - sn * i * 1.5), Math.round(my + sn * 2 + ca * i * 1.5), 2, 2, n.seal ? '#ff3a2a' : '#ffb03a', 0.9 * k);
-          fillR(c, Math.round(mx + ca * 4) - 1, Math.round(my + sn * 4) - 1, 3, 3, '#fff3cf', k);
+          for (let i = -4; i <= 4; i++) { const t = Math.abs(i) / 4; fp(c, mx + ca * (2 - t) - sn * i * F * 1.5, my + sn * (2 - t) + ca * i * F * 1.5, n.seal ? '#ff3a2a' : '#ffb03a', 0.9 * k, 2, 2); }   // an arc of sound, bowed toward it
+          glint(c, mx + ca * 4, my + sn * 4, '#fff3cf', k);
         }
         c.globalAlpha = 1;
       }
@@ -2935,7 +2959,7 @@ addEventListener('pointerdown', () => ZZFX.audioContext.resume(), { once: true }
     console.error(e);
     if (/FULL/.test(e && e.message)) {   // the world is full: wait, then try again by itself
       const d = document.createElement('div'); d.textContent = 'THE CITY IS FULL. TRYING AGAIN...';
-      d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#e8d8a8;font:16px monospace;text-align:center;padding:24px;z-index:9';
+      d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#e8d8a8;font:16px var(--px);text-align:center;padding:24px;z-index:9';
       document.body.appendChild(d);
       setTimeout(() => location.reload(), 8000); return;
     }
