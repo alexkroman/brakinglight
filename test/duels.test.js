@@ -38,7 +38,7 @@ test('1-on-1 player duels reflect real gear advantages (armor and upgraded gun)'
 });
 
 // one full run, shared by the checks below (about a minute)
-const res = D.runDuels({ rounds: 2, seed: 101 });
+const res = D.runDuels({ rounds: 4, seed: 101 });   // (4: with 2, a gun at ~70% against the loot guns read 71-75% from luck alone)
 console.log(D.duelReport(res, '# ').join('\n'));
 
 test('duelReport formats all weapons, armors, gadgets, mods, and starter builds', () => {

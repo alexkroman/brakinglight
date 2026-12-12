@@ -658,7 +658,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     const nV = Math.max(crates.length ? 1 : 0, Math.round(crates.length * VAULT_SHARE)), apart = size / Math.sqrt(Math.max(1, nV)) * 0.6;
     const vs = [];
-    for (const c of [...crates].sort(() => random() - 0.5)) {
+    for (const c of shuffle([...crates], random)) {
       if (vs.length >= nV) break;
       if (vs.every(v => dist(v, c) > apart)) vs.push(c);
     }
@@ -786,7 +786,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // it hears (a gunshot, a vault being cracked, a called lift), and fires on any rig it sees. With no rig anywhere near
   // it stands still. One of them is the Warden, who's back a while after going down, at another vault.
   function postsFor(n) {
-    const vaults = crates.filter(c => c.vault).sort(() => random() - 0.5), rest = crates.filter(c => !c.vault).sort(() => random() - 0.5);
+    const vaults = shuffle(crates.filter(c => c.vault), random), rest = shuffle(crates.filter(c => !c.vault), random);
     const out = [...vaults];
     for (const c of rest) { if (out.length >= n) break; if (out.every(o => dist2(o, c) > 500 * 500)) out.push(c); }
     for (const c of rest) { if (out.length >= n) break; if (!out.includes(c)) out.push(c); }

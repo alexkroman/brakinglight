@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import * as G from '../src/server/world/index.js';
 import * as S from '../src/shared/sim.js';
+import { CT } from '../src/server/world/contracts.js';
 
 await G.init();
 const world = (o = {}) => { const w = G.createWorld({ withSeal: false, bots: 0, size: 4000, ...o }); w.start(); return w; };
@@ -87,7 +88,19 @@ test('RETRIEVE: every retrieve mission is got and carried out, and what you carr
 });
 
 test('RECORD: every record mission takes its seconds in sight, no more, and only in sight', () => {
-  const w = world({ seed: 1, withSeal: true }), C = w.contracts;
+  // a city with a sentry of every kind a RECORD step films, and a corner out of range of every one of the first kind
+  // (where they stand is the luck of a city's seed)
+  const kinds = [...new Set(of('record').filter(m => m.at === 'sentry').map(m => m.kind))], first = of('record').find(m => m.at === 'sentry').kind;
+  const live = (c, k) => c.sentries.filter(s => s.state === 'in' && !s.elite && s.kind === k);
+  const farCorner = c => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => ({ x: i * 1900, y: j * 1900 }))
+    .find(o => live(c, first).every(s => Math.hypot(s.x - o.x, s.y - o.y) > CT.TARGET_R.sentry + 300));
+  let w = null;
+  for (let seed = 1; seed <= 40 && !w; seed++) {
+    const c = world({ seed, withSeal: true });
+    if (kinds.every(k => live(c, k).length) && farCorner(c)) w = c; else c.dispose();
+  }
+  assert.ok(w, `a city among the first 40 seeds has one of each of ${kinds.join(', ')} to film, and a corner far from every ${first}`);
+  const C = w.contracts;
   run(w, 1);
   for (const m of of('record')) {
     const p = go(w, m);
@@ -104,7 +117,7 @@ test('RECORD: every record mission takes its seconds in sight, no more, and only
   const hm = of('record').find(m => m.at === 'sentry'), hp = go(w, hm), hound = w.sentries.find(s => s.state === 'in' && !s.elite && s.kind === hm.kind);
   run(w, 0.2, () => { holdFire(w); put(hp, hound, 900); });
   assert.ok(hp.cT && hp.cT.kind === hm.kind && Math.hypot(hp.cT.x - hp.x, hp.cT.y - hp.y) < 1000, `${hm.id}: 900 off, the phone points at the ${hm.kind}`);
-  run(w, 0.2, () => { holdFire(w); put(hp, hound, 1e5); });
+  run(w, 0.2, () => { holdFire(w); put(hp, farCorner(w)); });
   assert.ok(!hp.cT, `${hm.id}: nowhere near one, nothing to point at`);
   // the threat: out of range it doesn't count; on an unhurt step a hit starts it over
   const g = go(w, of('record').find(m => m.at === 'ghost'));
