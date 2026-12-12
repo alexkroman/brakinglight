@@ -100,6 +100,12 @@ test('RECORD: every record mission takes its seconds in sight, no more, and only
     assert.ok(p.cmet && t >= m.n - 0.1 && t <= m.n + 0.5, `${m.id}: ${t.toFixed(1)} s in sight for ${m.n}`);
     assert.ok(p.jobDone && p.bounty === m.pay / 2, `${m.id}: half pays at once`);
   }
+  // a RECORD step on a kind of sentry: the phone is pointed at the nearest one, near enough; far off, it isn't
+  const hm = of('record').find(m => m.at === 'sentry'), hp = go(w, hm), hound = w.sentries.find(s => s.state === 'in' && !s.elite && s.kind === hm.kind);
+  run(w, 0.2, () => { holdFire(w); put(hp, hound, 900); });
+  assert.ok(hp.cT && hp.cT.kind === hm.kind && Math.hypot(hp.cT.x - hp.x, hp.cT.y - hp.y) < 1000, `${hm.id}: 900 off, the phone points at the ${hm.kind}`);
+  run(w, 0.2, () => { holdFire(w); put(hp, hound, 1e5); });
+  assert.ok(!hp.cT, `${hm.id}: nowhere near one, nothing to point at`);
   // the threat: out of range it doesn't count; on an unhurt step a hit starts it over
   const g = go(w, of('record').find(m => m.at === 'ghost'));
   run(w, 3, () => put(g, C.ghost, 700));
@@ -204,13 +210,21 @@ test('GUARD: every guard mission takes its seconds by the thing, and the Seal co
   const ward = site.ward;
   assert.ok(s.sentries.some(t => t.raid === ward), 'the Seal sends a pack at the running site');
   assert.ok(ward.hp < ward.hpMax || !ward.on, `and wears it down (${Math.round(ward.hp)} of ${ward.hpMax})`);
+  const guarding = p.cWard === ward;
   if (ward.on) CS.hurtHauler(ward, 1e5, s.sentries.find(t => t.raid === ward));
+  assert.ok(!guarding || s.events.some(e => e[0] === 'w' && e[1] === p.id), 'its guard is told it was wrecked');
   s.update();
   assert.ok(!ward.on && p.cprog < 0.05 && !p.cmet, 'wrecked, the count starts over');
   const q = go(s, m), site2 = CS.spots.pumps[1];
   run(s, 1, () => put(q, site2));
   run(s, 22, () => put(q, site2, 2000));
   assert.ok(!site2.ward.on, 'left with no guard, a site stops');
+  // the hauler: while none is on the road, how long till the next one sets out (for the phone of a rig waiting to guard it)
+  if (CS.hauler.on) CS.hurtHauler(CS.hauler, 1e5, null);
+  CS.hauler.nextT = s.time + 42;
+  assert.ok(Math.abs(CS.haulIn - 42) <= 1, `the next hauler is ${CS.haulIn} s off`);
+  CS.hauler.nextT = s.time; s.update();
+  assert.ok(CS.hauler.on && CS.haulIn === 0, 'on the road: nothing to count down');
   s.dispose();
 });
 
@@ -289,5 +303,13 @@ test("a part carried for one person's errand is spoken for, and a favor carried 
     const m = S.contractStep(id), p = go(w, m);
     assert.ok(p.cargo.includes(m.cargo) && S.CARGO[m.cargo].quiet && !w.marks.some(k => k.k === 'cargo' && k.v === p.id), `${id}: the ${m.cargo} is carried, and not on the map`);
   }
+  w.dispose();
+});
+
+test("a shot that lands after its shooter went down still names it, not THE CITY", () => {
+  const w = world({ seed: 3 }), a = go(w, S.bountyById('water'), 'human'), b = go(w, S.bountyById('air'), 'visitor');
+  w.damageRaider(a, 999, b);   // (a is down: its last shot is still in the air)
+  w.damageRaider(b, 999, null, 1, a);
+  assert.ok(b.state === 'dead' && b.killer === a.name, `downed by ${b.killer}`);
   w.dispose();
 });

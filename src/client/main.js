@@ -836,12 +836,15 @@ function contractMarks(st, self, map = false) {
     if (k && !mine && m.k === k && !(hold && heldMark(self, m))) near.push(m);
   }
   near.sort((a, b) => Math.hypot(a.x - self.x, a.y - self.y) - Math.hypot(b.x - self.x, b.y - self.y));
-  return [...out, ...(k === 'relay' || hold ? near : near.slice(0, 1))];   // (a hold: every place of its kind you still need)
+  // (a hold: the nearest of its kind, as many as you still need; a RECORD step on a kind of thing that moves: the
+  // nearest one, when the server says it's near enough)
+  const tgt = j && j.goal === 'scan' && self.tk ? [{ k: 'target', x: self.tx, y: self.ty, n: j.at === 'rig' ? 'A RIG' : (j.kind || 'SENTRY').toUpperCase(), on: true }] : [];
+  return [...out, ...tgt, ...near.slice(0, hold ? Math.max(1, (j.n || 1) - (self.cn || 0)) : 1)];
 }
 // a place your hold step has already counted (state ch: a bit per place id)
 const heldMark = (self, m) => !!(launchedJob && launchedJob.goal === 'hold' && STEP_MARK[launchedJob.at] === m.k && ((self.ch || 0) >> m.v) & 1);
 const HOLD_R = 100;   // how near a hold has to stand to start (contracts.js CT.HOLD_R)
-const markCol = (m, blink) => (m.k === 'cargo' ? (blink ? '#ffffff' : '#7fe0ff') : m.k === 'hauler' || m.k === 'ward' ? (m.on && blink ? '#ff5a3a' : '#7fc8ff')
+const markCol = (m, blink) => (m.k === 'target' ? (blink ? '#ffffff' : '#ffd27a') : m.k === 'cargo' ? (blink ? '#ffffff' : '#7fe0ff') : m.k === 'hauler' || m.k === 'ward' ? (m.on && blink ? '#ff5a3a' : '#7fc8ff')
   : m.k === 'relay' && m.on ? (blink ? '#ffffff' : '#7fe0ff') : '#bfe8ff');
 // what the ring round your rig is counting (state cp): your contract step's action, or the crate at the east door
 const atMark = (self, k, r) => !!room && [...room.state.marks].some(m => m.k === k && Math.hypot(m.x - self.x, m.y - self.y) < r);
@@ -1356,6 +1359,7 @@ class Battle {
         this.floater(e[4] === 'half' ? `BOUNTY DONE +${pay}: GET OUT FOR MORE` : e[4] === 'rest' ? `BOUNTY PAID IN FULL: +${pay}` : `BOUNTY DONE: ${e[3]} +${pay}`, '#ffd27a'); sfx('pickup');
         if (rep && rep.rankedUp) this.floater(`STANDING UP: ${rep.buyer.name} R${rep.rank.level} ${rep.rank.name}`, '#ffbf3f');
       } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); sfx('pickup'); }
+      else if (k === 'w' && e[1] === me) { showToast(e[2], '#ff5a3a', null, 4500); sfx('hurt', 0.5); }   // the site you guarded was wrecked: the count starts over
       else if (k === 'T' && e[1] === me) {   // you downed a hauler: both buyers heard
         for (const sd of ['human', 'visitor']) standing[sd] = Math.max(0, (standing[sd] || 0) - HAULER_COST);
         this.floater(`YOU DOWNED THE ${e[2]}: BOTH BUYERS HEARD`, '#ff5a3a'); tell(e[2], [L.HAULER_DOWN]); markStashDirty();
@@ -1770,10 +1774,21 @@ class Battle {
     const inView = m => m.x > vx0 - 60 && m.x < vx1 + 60 && m.y > vy0 - 60 && m.y < vy1 + 60;
     const tagList = [];   // their names, drawn over the world below (what your mission is about first)
     const wantK = launchedJob && launchedJob.contract && !jobDone ? STEP_MARK[launchedJob.at] : '';
+    // the ring to stand in for your step's place: dashed and pulsing while you're outside it, solid once you're in
+    const holdRing = (m, X, Y, dme) => {
+      const done = heldMark(self, m), live = m.on && Math.floor(now / 200) % 2 === 0, inside = dme < HOLD_R;
+      c.globalAlpha = done ? 0.3 : inside ? 0.85 : 0.6 + 0.25 * Math.sin(now / 220); c.strokeStyle = done ? '#8a8270' : live ? '#ffffff' : '#8ce36a';
+      if (!done && !inside) c.setLineDash([3, 2]);
+      c.beginPath(); c.arc(X, Y, HOLD_R / U, 0, 6.283); c.stroke(); c.setLineDash([]);
+      if (!done) { c.globalAlpha *= 0.5; c.beginPath(); c.arc(X, Y, HOLD_R / U - 1, 0, 6.283); c.stroke(); }   // (doubled: it reads on the brown ground)
+      fillR(c, X - 1, Y - 1, 3, 3, c.strokeStyle); c.globalAlpha = 1;
+      return done;
+    };
     for (const m of st.marks) {
       if (!inView(m)) continue;
       const X = P(m.x), Y = P(m.y), dme = Math.hypot(m.x - self.x, m.y - self.y), pri = m.k === wantK || m.k === 'hauler' || m.k === 'ward' ? 70 : m.k === 'cargo' ? 60 : 30;
-      const tag = t => tagList.push([...t, pri - Math.min(dme, 5000) / 1e4]);   // (nearer first among equals)
+      // (nearer first among equals; standing at your step's place, its name would sit on your rig: the ring and the top box say it)
+      const tag = t => { if (m.k === wantK && dme < 70 && self.s === 'in' && !/^STAND STILL/.test(t[2])) return; tagList.push([...t, pri - Math.min(dme, 5000) / 1e4]); };
       if (m.k === 'ghost') {   // a war rig in Exit Four's grey, its eyes dark, walking (or standing) with its arm down
         const fr = m.on ? 1 + (Math.floor(now / 160) % 4) : 0, flip = Math.cos(m.v / 10) < 0;
         sortables.push({ y: m.y / U, fn: () => { fillR(c, X - 4, Y + 3, 9, 2, '#000', 0.5); drawSpr(raiderSpr('#5a5a52', fr, flip, false, false, false, false), X, Y + 4); } });
@@ -1789,7 +1804,8 @@ class Battle {
         fillR(c, X - 9, Y - 15, 19, 3, '#0b0a08'); fillR(c, X - 8, Y - 14, Math.max(1, Math.round(17 * m.v / 100)), 1, m.v < 30 ? '#ff5a3a' : '#8ce36a');
       } else if (m.k === 'relay') {
         sortables.push({ y: m.y / U, fn: () => drawSpr(relaySpr(m.on && Math.floor(now / 200) % 2 === 0), X, Y + 2) });
-        if (m.on) { c.globalAlpha = 0.5; c.strokeStyle = '#7fe0ff'; c.beginPath(); c.arc(X, Y, 60 / U, 0, 6.283); c.stroke(); c.globalAlpha = 1; }
+        if (m.k === wantK && launchedJob.goal === 'hold') holdRing(m, X, Y, dme);
+        else if (m.on) { c.globalAlpha = 0.5; c.strokeStyle = '#7fe0ff'; c.beginPath(); c.arc(X, Y, 60 / U, 0, 6.283); c.stroke(); c.globalAlpha = 1; }
         if (dme < 500) tag([X, Y - 12, m.on ? 'RELAY ROOM: HELD' : 'RELAY ROOM', m.on ? '#7fe0ff' : '#a8b8c0']);
       } else if (m.k === 'wreck') {
         sortables.push({ y: m.y / U, fn: () => drawSpr(frameSpr(m.v), X, Y + 3) });
@@ -1811,9 +1827,7 @@ class Battle {
           if (line) { showToast(line, '#e8dcb8', null, 6500); sfx('pickup', 0.35, 0.6); }
         }
       } else if ((m.k === 'pump' || m.k === 'shed') && m.k === wantK) {   // your step's place: a ring to stand in, and whether it's done
-        const done = heldMark(self, m), live = m.on && Math.floor(now / 200) % 2 === 0;
-        c.globalAlpha = done ? 0.25 : 0.45 + 0.2 * Math.sin(now / 220); c.strokeStyle = done ? '#8a8270' : live ? '#ffffff' : '#8ce36a';
-        c.beginPath(); c.arc(X, Y, HOLD_R / U, 0, 6.283); c.stroke(); fillR(c, X - 1, Y - 1, 3, 3, c.strokeStyle); c.globalAlpha = 1;
+        const done = holdRing(m, X, Y, dme);
         tag([X, Y - 14, done ? `${m.n}: DONE` : m.on ? `${m.n}: HELD` : m.n, done ? '#8a8270' : '#8ce36a']);
       } else if ((m.k === 'pump' || m.k === 'shed' || m.k === 'vault') && dme < 450) tag([X, Y - 14, m.n, m.k === 'vault' ? '#bfe8ff' : '#8ce36a']);
       else if (m.k === 'cargo' && m.v !== me) tag([X, Y - 30, `CARRYING ${m.n}`, '#7fe0ff']);
@@ -2249,10 +2263,16 @@ class Battle {
     const cutShow = !linkDown && now - this.cutT < this.cutLen && this.cutLabel ? this.cutLabel : '';
     const crack = now - this.crackT < 500 && blink;
     const pad = live ? padNear : null;
+    // your step's count going down (stepped off the place, out of the recorder's reach): say where to be
+    if (live && self.cp > 0 && self.cp < (this.cpPrev || 0)) this.cpFallT = now;
+    this.cpPrev = live ? self.cp : 0;
+    const draining = live && self.cp > 0 && now - (this.cpFallT || -1e9) < 700;
+    const lj0 = launchedJob && launchedJob.contract && !jobDone ? launchedJob : null;
+    const haulDue = lj0 && lj0.goal === 'escort' && lj0.at === 'hauler' && st.haulT > 0 ? st.haulT : 0;
     const key = [st.alive, st.people, self.s, self.hp, self.ar, self.ammo, self.rl, self.kills, self.score,
       self.salvage, self.cores, self.relics, self.mats, self.ext, self.weapon, self.armor, self.gadget, self.mods, self.wt, self.at, self.gt,
       crack, blink, feed.join('|'), linkDown, updating, st.evac, st.closed, cutShow, jobDone, stash, archive.length,
-      self.cp, self.cn, self.cargo, launchedJob ? launchedJob.id : '',   // (the mission line: how far along, places held, what you carry)
+      self.cp, self.cn, self.cargo, launchedJob ? launchedJob.id : '', draining, haulDue,   // (the mission line: how far along, places held, what you carry)
       pad ? `${pad.open}${pad.call}${pad.in}${Math.round(Math.hypot(pad.x - self.x, pad.y - self.y) / 100)}` : '', this.pocket, pref.feedAll, toast ? toast.text : ''].join(';');
     if (key === this.hudKey) return;
     this.hudKey = key;
@@ -2263,7 +2283,9 @@ class Battle {
     const padFar = pad ? Math.round(Math.hypot(pad.x - self.x, pad.y - self.y) / 100) * 100 : 0;
     // the top box says one thing, and only when it matters: the lift's distance is already on its marker at the screen's edge
     const [dirTxt, dirCol] = self.ext > 0 ? ['HOLD THE PAD!', '#8ce36a'] : isFull ? ['BAG FULL: GO TO A LIFT', blink ? '#ff9f1c' : '#ffd27a']
+      : self.cp > 0 && draining && lj0 ? [`${lj0.goal === 'hold' ? 'BACK IN THE RING' : lj0.goal === 'scan' ? 'GET IT BACK IN FRAME' : 'GET BACK TO IT'}: ${self.cp}%`, blink ? '#ff9f1c' : '#ffd27a']
       : self.cp > 0 && cpLabel(launchedJob, self) ? [`${cpLabel(launchedJob, self)} ${self.cp}%`, '#7fe0ff']
+      : haulDue ? [`THE ${st.haulW ? 'WATER TRUCK' : 'COPPER CART'} SETS OUT IN ${Math.floor(haulDue / 60)}:${String(haulDue % 60).padStart(2, '0')}`, '#7fc8ff']
       : pad && pad.call && padFar <= 900 ? [`LIFT CALLED ${padFar}M AWAY`, '#bff8ff']
       : launchedJob && launchedJob.contract && launchedJob.goal === 'fetch' && !jobDone && myCargo.includes(launchedJob.cargo) ? ['GET IT OUT: A GREEN PAD', '#7fe0ff']   // (got it: what's left is the lift)
       : firstRun() ? [launchedJob && launchedJob.type && launchedJob.type !== 'haul' && !jobDone ? 'DO THE MISSION, THEN A GREEN PAD' : 'LOOT, THEN A GREEN PAD', '#d8c8a8'] : ['', ''];

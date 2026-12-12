@@ -19,7 +19,7 @@ export const CT = {
   SCAN_R: 320,          // how near a scan has to be (in sight, too)
   NEAR: 60,             // how near a fetch, hold or leave has to stand
   HOLD: 6,              // seconds a place has to be held (unless the step says t)
-  HOLD_R: 100,          // how near a hold (or a guard setting a site running) has to stand to start
+  HOLD_R: 100,          // how near a hold, a delivery (or a guard setting a site running) has to stand to start
   HOLD_KEEP: 150,       // once started, how far it can drift (dodging) and still count
   HOLD_DECAY: 0.5,      // stepped right off: what's done drains at this much a second, not all at once
   HOLD_RAID: { pumps: { wave: [4, 10], pack: [1, 2] } },   // places whose hold the Seal sends packs at: the first pack 4 s in, then one every 10 s
@@ -29,6 +29,7 @@ export const CT = {
   HAULER: { speed: 62, hp: 900, gap: [150, 240], first: [20, 60], escort: 450, spill: 300, r: 18, loud: 2,
     wave: [3, 14], pack: [2, 3], hurry: [8, 20], sealHit: 3 },   // the Seal's first pack once a guard shows, then one every 14 s; a guard taken on calls the next run this soon
   SPOTS: { relay: 3, pumps: 3, sheds: 3, respawn: 40, remnants: 6 },
+  TARGET_R: { sentry: 2500, rig: 1500 },   // how near a RECORD step's sentry (or rig) has to be for the phone to point at it
   UNHURT: 0.08,         // a scan that must go unhurt starts over if a hit landed this recently
   BOT_GIVE_UP: 120,     // a bot that hasn't got anywhere with its step's errand in this long gives it up and loots instead
 };
@@ -202,7 +203,11 @@ export function makeContracts(ctx) {
     if (src && src.sentry && ctx.time() - h.guardT < 1) d *= h.ward ? CT.WARD.sealHit : CT.HAULER.sealHit;
     h.hp -= d; h.hitT = ctx.time();
     if (h.hp > 0) return d;
-    if (h.ward) { ctx.say(`${src ? (src.sentry ? 'THE SEAL' : src.name) : 'THE CITY'} WRECKED ${h.name}`, h); endWard(h); return d; }
+    if (h.ward) {
+      ctx.say(`${src ? (src.sentry ? 'THE SEAL' : src.name) : 'THE CITY'} WRECKED ${h.name}`, h);
+      for (const p of ctx.field()) if (p.cWard === h) { p.cWard = null; ctx.event(['w', p.id, `${h.name} WAS WRECKED: GUARD IT AGAIN`]); }   // (its guard's count starts over: say so)
+      endWard(h); return d;
+    }
     ctx.addItem(h.x, h.y, 's', CT.HAULER.spill, 'rig');
     ctx.say(`${src ? (src.sentry ? 'THE SEAL' : src.name) : 'THE CITY'} DOWNED THE ${h.name}`);
     if (src && !src.sentry && !src.bot) ctx.event(['T', src.id, h.name]);
@@ -274,6 +279,8 @@ export function makeContracts(ctx) {
     const j = stepOf(p); if (!j) return;
     if (j.goal === 'scan' && !p.cmet) {
       const t = targetOf(j, p);
+      // a kind of thing that moves (a sentry of a kind, a rig): the nearest one near enough shows on the phone
+      p.cT = (j.at === 'sentry' || j.at === 'rig') && t && dist(p, t) < (j.at === 'rig' ? CT.TARGET_R.rig : CT.TARGET_R.sentry) ? t : null;
       if (j.unhurt && ctx.time() - p.hurtT < CT.UNHURT) p.cprog = 0;
       else if (t && dist(p, t) < scanR(j) && !ctx.blocked(p, t)) p.cprog += dt;
       p.cp = Math.min(100, Math.round(100 * p.cprog / j.n));
@@ -306,7 +313,7 @@ export function makeContracts(ctx) {
       if (p.cheld.size >= j.n) met(p);
     } else if (j.goal === 'leave' && !p.cmet && p.cargo.includes(j.cargo)) {
       const at = nearest(p, listOf(j.at));   // (placing it is heard: the Seal knows where you're standing)
-      if (at && dist(p, at) < CT.NEAR) {
+      if (at && dist(p, at) < CT.HOLD_R) {   // (the same ring a hold stands in)
         if (j.clean && p.kills) { if (ctx.time() - (p.cleanT || -9) > 3) { p.cleanT = ctx.time(); ctx.event(['p', p.id, 'NOT WITH A RIG DOWN: THESSA ASKED', '#ff9a5a']); } }
         else { p.cprog += dt; if (Math.floor(p.cprog) !== Math.floor(p.cprog - dt)) ctx.noise(at, p); }
       } else p.cprog = Math.max(0, p.cprog - dt);
@@ -355,7 +362,7 @@ export function makeContracts(ctx) {
     for (const r of [...spots.relay, ...spots.pumps, ...spots.sheds]) if (r.by && (r.by.state !== 'in' || ctx.time() - r.byT > 0.25)) r.by = null;
     for (const p of ctx.field()) {
       if (!p.cargo) launch(p);
-      if (!stepOf(p) || p.cmet) p.cp = 0;
+      if (!stepOf(p) || p.cmet) { p.cp = 0; p.cT = null; }
       work(p, dt); useCrate(p, dt);
     }
   }
@@ -405,6 +412,9 @@ export function makeContracts(ctx) {
     bodies: () => [...(hauler && hauler.on ? [hauler] : []), ...wards()],
     // no hauler on the road (the tests' bare arenas: a truck driving through a duel isn't what they measure)
     quiet() { if (hauler) { if (hauler.on) stopHauler(); hauler.nextT = Infinity; hauler.quiet = true; } },
+    // seconds till the next hauler sets out (0: one's on the road, or none is coming), and whether it's the water truck
+    get haulIn() { return !hauler || hauler.on || !Number.isFinite(hauler.nextT) ? 0 : Math.max(1, Math.ceil(hauler.nextT - ctx.time())); },
+    get haulWater() { return !!hauler && hauler.runs % 2 === 0; },
     get ghost() { return ghost; }, get hauler() { return hauler; }, get spots() { return spots; }, get shared() { return shared; },
     // a bot's errand for its contract: where to go, and whether to stand there (null: nothing to do for it now)
     botGoal(b) {

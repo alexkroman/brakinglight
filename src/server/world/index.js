@@ -374,7 +374,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
   const wardenOut = () => sentries.some(t => t.elite && t.state === 'in');
   // shred: armor takes that many times the damage (a Visitor gun that tears armor). Returns the damage done
-  function damageRaider(p, d, src, shred = 1) {
+  function damageRaider(p, d, src, shred = 1, late = null) {   // late: a shot or shell whose shooter is gone (it still has a name)
     if (p.state !== 'in') return 0;
     const soak = Math.min(p.ar / shred, d); p.ar -= soak * shred; p.hp -= d - soak;
     if (p.log) { p.log.taken += d; p.log.low = Math.min(p.log.low, Math.max(0, p.hp)); if (src && src.sentry) p.log.sealTaken += d; }
@@ -387,7 +387,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (S.does(p.kit.gadget) === 'stim' && p.stimCd <= 0) { const st = S.stimOf(p.tiers && p.tiers.gadget); p.stimT = st.dur; p.stimCd = st.cd; }
     if (p.bot && src && src.state === 'in') { p.tgt = p.tgt || src; p.foe = p.foe || src; }   // shoot back
     if (p.bot && src && src.sentry) burnt(p, cfgOf(src).lob ? p : src);   // the Seal hurt it here: somewhere to keep away from
-    if (p.hp <= 0) killRaider(p, src);
+    if (p.hp <= 0) killRaider(p, src, late);
     return d;
   }
   const filled = p => { if (p.log && p.log.full === null && bagFull(p)) p.log.full = +(time - p.log.t0).toFixed(1); };   // when the bag first filled
@@ -404,7 +404,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (W && W.mag) { src.ammo = Math.min(W.mag, (src.ammo || 0) + Math.ceil(W.mag * 0.35)); src.reloadT = 0; }
     }
   }
-  const hurt = (r, d, src, shred) => (r.hauler || r.ward ? C.hurtHauler(r, d, src) : r.sentry ? damageSentry(r, d, src) : damageRaider(r, d, src, shred));
+  const hurt = (r, d, src, shred, late) => (r.hauler || r.ward ? C.hurtHauler(r, d, src) : r.sentry ? damageSentry(r, d, src) : damageRaider(r, d, src, shred, late));
   // drain: a hit heals its shooter. TRANSFUSE (drain and shred on one gun): what's left once health is full mends armor
   const drainTo = (src, b, d) => {
     if (!src || !b.drain || src.state !== 'in') return;
@@ -494,10 +494,11 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (areas) areas.hot(p.x, p.y, AVOID.downed, time);   // somebody went down here: a bad spot for a while
     dropDrone(p);
   }
-  function killRaider(p, src) {
+  function killRaider(p, src, late = null) {
     if (p.holding) p.holding.downed++;
-    const by = src ? src.name : 'THE CITY';
-    endLife(p, 'down', src ? (src.sentry ? 'seal' : src.bot ? 'bot' : 'person') : 'city', src);
+    const by = src ? src.name : late ? late.name : 'THE CITY';   // (downed by the last shot of a rig or sentry already down: that one's name)
+    const who = src || late;
+    endLife(p, 'down', who ? (who.sentry ? 'seal' : who.bot ? 'bot' : 'person') : 'city', src);
     // the safe pocket: one slot of the bag is kept (a relic first, else your best named material, else a stack of salvage)
     const keptR = p.relics.slice(0, 1);
     const mats = p.mats || [];
@@ -546,7 +547,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // armor, 4 it hit health, 8 it downed r. Returns the damage done
   function landed(r, own, d, src, shred, crit) {
     const ev = ['h', r.x | 0, r.y | 0, own.id, r.id, 0, 0]; events.push(ev);
-    const ar0 = r.sentry ? 0 : r.ar, done = hurt(r, d, src, shred);
+    const ar0 = r.sentry ? 0 : r.ar, done = hurt(r, d, src, shred, src ? null : own);
     ev[5] = Math.max(1, Math.round(done));
     ev[6] = (crit ? 1 : 0) | (ar0 > 0 && r.ar <= 0 ? 2 : 0) | (!r.sentry && ar0 < done * shred ? 4 : 0) | (r.state !== 'in' ? 8 : 0);
     if (crit && own.log) own.log.crits++;
