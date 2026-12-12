@@ -23,10 +23,10 @@ export const CT = {
   HOLD_KEEP: 150,       // once started, how far it can drift (dodging) and still count
   HOLD_DECAY: 0.5,      // stepped right off: what's done drains at this much a second, not all at once
   HOLD_RAID: { pumps: { wave: [4, 10], pack: [1, 2] } },   // places whose hold the Seal sends packs at: the first pack 4 s in, then one every 10 s
-  WARD: { hp: 1500, r: 16, near: 300, idle: 20, loud: 2, sealHit: 1.5 },   // a guarded site: its health, how near a guard has to stay, how long it runs with no guard, how often it's heard, the Seal's hits on it while guarded
+  WARD: { hp: 1500, r: 16, near: 300, idle: 20, loud: 2, sealHit: 1.5, wave: [3, 14], pack: [2, 3] },   // a guarded site: its health, how near a guard has to stay, how long it runs with no guard, how often it's heard, the Seal's hits on it while guarded, its packs (as the hauler's)
   CRATE: { time: 3, r: 46, keep: 3 },   // standing still at the crate this long leaves or takes one thing; it holds 3
   GHOST: { speed: 60, wait: [2, 6] },   // the Exit Four rig: its pace, and how long it stands between walks
-  HAULER: { speed: 62, hp: 900, gap: [150, 240], first: [20, 60], escort: 450, spill: 300, r: 18, loud: 2,
+  HAULER: { speed: 62, hp: 900, gap: [150, 240], first: [20, 60], near: 450, spill: 300, r: 18, loud: 2,
     wave: [3, 14], pack: [2, 3], hurry: [8, 20], sealHit: 3 },   // the Seal's first pack once a guard shows, then one every 14 s; a guard taken on calls the next run this soon
   SPOTS: { relay: 3, pumps: 3, sheds: 3, respawn: 40, remnants: 6 },
   TARGET_R: { sentry: 2500, rig: 1500 },   // how near a RECORD step's sentry (or rig) has to be for the phone to point at it
@@ -86,7 +86,7 @@ export function makeContracts(ctx) {
     };
     const g = ctx.freeSpot(rand(-half * 0.5, half * 0.5), rand(half * 0.3, half * 0.8), 20);
     ghost = { x: g.x, y: g.y, path: [], waitT: 0, aim: 0 };
-    hauler = { on: false, nextT: ctx.time() + rand(...CT.HAULER.first), runs: 0 };
+    hauler = { cfg: CT.HAULER, on: false, nextT: ctx.time() + rand(...CT.HAULER.first), runs: 0 };
     spots.remnants = remnantSpots();
   }
   // what the city kept (LORE.md: What the city kept): a few of them stand in each sector, each in a district of its
@@ -131,7 +131,7 @@ export function makeContracts(ctx) {
     const water = hauler.runs % 2 === 0;
     Object.assign(hauler, { on: true, x: a.x, y: a.y, end: b, path, hp: CT.HAULER.hp, hpMax: CT.HAULER.hp, water, name: water ? 'WATER TRUCK' : 'COPPER CART',
       hauler: true, state: 'in', ar: 0, aim: 0, hitT: -9, guardT: -9, waveT: 0, id: hauler.id || ctx.takeId(), noiseT: 0, t0: ctx.time() });
-    hauler.col = ctx.addDrone(hauler); if (hauler.col) hauler.col.r = CT.HAULER.r;
+    hauler.col = ctx.addDrone(hauler); if (hauler.col) hauler.col.r = hauler.cfg.r;
     ctx.say(`THE ${hauler.name} IS ON THE ROAD`);
   }
   function stopHauler() {
@@ -152,8 +152,9 @@ export function makeContracts(ctx) {
     else { h.x = r.x; h.y = r.y; }
     if (h.col) h.col.setTranslation({ x: h.x, y: h.y });
   }
-  // a guard by it (the hauler or a ward): the Seal comes for it, a pack at a time
-  function raid(h, t, { wave, pack } = CT.HAULER) {
+  // a guard by it (the hauler or a ward, each with its own cfg; or a held place, with its own packs): the Seal comes for
+  // it, a pack at a time
+  function raid(h, t, { wave, pack } = h.cfg) {
     if (t - h.guardT >= 1) return;
     if (!h.waveT) { h.waveT = t + wave[0]; return; }
     if (t < h.waveT) return;
@@ -163,9 +164,9 @@ export function makeContracts(ctx) {
 
   // ---------- the wards: a site a guard set running ----------
   function startWard(s, at) {
-    const t = ctx.time(), w = { ward: true, site: s, at, name: WARD_NAME[at] || 'THE SITE', x: s.x, y: s.y, hp: CT.WARD.hp, hpMax: CT.WARD.hp, on: true, state: 'in',
+    const t = ctx.time(), w = { ward: true, cfg: CT.WARD, site: s, at, name: WARD_NAME[at] || 'THE SITE', x: s.x, y: s.y, hp: CT.WARD.hp, hpMax: CT.WARD.hp, on: true, state: 'in',
       ar: 0, aim: 0, hitT: -9, guardT: t, waveT: 0, noiseT: 0, t0: t, id: s.wardId || (s.wardId = ctx.takeId()) };
-    w.col = ctx.addDrone(w); if (w.col) w.col.r = CT.WARD.r;
+    w.col = ctx.addDrone(w); if (w.col) w.col.r = w.cfg.r;
     ctx.say(`${w.name} IS RUNNING`, w);
     return (s.ward = w);
   }
@@ -194,13 +195,13 @@ export function makeContracts(ctx) {
 
   function arrive() {
     ctx.say(`THE ${hauler.name} MADE THE FAR GATE`);
-    for (const p of ctx.field()) if (p.job && p.job.goal === 'escort' && p.job.at === 'hauler' && !p.cmet && dist(p, hauler) < CT.HAULER.escort) met(p);
+    for (const p of ctx.field()) if (p.job && p.job.goal === 'escort' && p.job.at === 'hauler' && !p.cmet && dist(p, hauler) < CT.HAULER.near) met(p);
     stopHauler();
   }
   // a hit on the hauler or a ward: d damage from src. Returns the damage done
   function hurtHauler(h, d, src) {
     if (!h.on || h.state !== 'in') return 0;
-    if (src && src.sentry && ctx.time() - h.guardT < 1) d *= h.ward ? CT.WARD.sealHit : CT.HAULER.sealHit;
+    if (src && src.sentry && ctx.time() - h.guardT < 1) d *= h.cfg.sealHit;
     h.hp -= d; h.hitT = ctx.time();
     if (h.hp > 0) return d;
     if (h.ward) {
@@ -290,7 +291,7 @@ export function makeContracts(ctx) {
     } else if (j.goal === 'escort' && !p.cmet) {   // n seconds near this run of the hauler (or this ward); it goes down or gets in, and the count starts over
       const h = guardOf(p, j);
       if (!h || p.cRun !== h.t0) { p.cprog = 0; p.cRun = h ? h.t0 : null; }
-      if (h && dist(p, h) < (h.hauler ? CT.HAULER.escort : CT.WARD.near)) { p.cprog += dt; h.guardT = ctx.time(); }
+      if (h && dist(p, h) < h.cfg.near) { p.cprog += dt; h.guardT = ctx.time(); }
       p.cp = pct(p.cprog, j.n);
       if (p.cprog >= j.n) met(p);
     } else if (j.goal === 'fetch' && j.at === 'ghost' && !p.cargo.includes(j.cargo)) {

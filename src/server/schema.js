@@ -1,7 +1,7 @@
 // Colyseus synced state schemas, Zod message validators, and state mirroring from the world engine.
 import { z } from 'zod';
 import { schema, t } from '@colyseus/schema';
-import { EXTRACT, armorOf, weaponOf } from './world/index.js';
+import { EXTRACT, moveStatsOf, weaponOf } from './world/index.js';
 import { BUILDS, PLATING, JOB_IDS, MOD_IDS, MOD_SLOTS, modKey, ENERGY_LEVELS, RIG_MOD_IDS, MAX_RIG_MODS, SENTRY_KINDS, clamp } from '../shared/sim.js';
 
 // ---------- what every phone sees, kept in sync by Colyseus (only changes are sent) ----------
@@ -92,7 +92,7 @@ export const copy = (s, table, src, m) => { for (const k in table) set(s, k, tab
 const PLAYER = {
   id: p => p.id, name: p => p.name, color: p => p.color, s: p => p.state,
   x: p => p.x, y: p => p.y, aim: p => Math.round(p.aim * 50) / 50, hurt: (p, m) => m.time - p.hitT < 0.15, stim: p => p.stimT > 0,
-  hp: p => Math.max(0, Math.ceil(p.hp)), ar: p => Math.ceil(p.ar), arMax: p => armorOf(p),
+  hp: p => Math.max(0, Math.ceil(p.hp)), ar: p => Math.ceil(p.ar), arMax: p => moveStatsOf(p).arMax,
   weapon: p => p.kit.weapon, armor: p => p.kit.armor, gadget: p => p.kit.gadget, mods: p => modKey(p.kit.mods), offer: p => (p.offer ? p.offer.id : 0),
   wt: p => (p.tiers && p.tiers.weapon) || 1, at: p => (p.tiers && p.tiers.armor) || 1, gt: p => (p.tiers && p.tiers.gadget) || 1,
   kills: p => Math.min(255, p.kills), score: p => Math.min(65535, (p.bounty || 0) + (p.banked || 0)),

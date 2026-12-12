@@ -6,7 +6,7 @@
 // TUNE='{"BOT_LADDER":[]}' turns it off: every bot then launches a random paid build and nothing else, as before.
 import * as S from '../../shared/sim.js';
 import { T } from './tuning.js';
-import { LOOT, PAID, shuffle as shuffleIn } from './helpers.js';
+import { LOOT, PAID, shuffle as shuffleIn, weighted } from './helpers.js';
 
 const { GEAR, RIG_MODS, STARTER_RIG_MODS } = S;
 // rig mods a player unlocks, in the order the economy model buys them (cheapest first)
@@ -18,8 +18,7 @@ const lootOf = sl => LOOT.filter(k => GEAR[k].slot === sl);
 
 // which row: weighted by w (the share of launches that come from players at that stage)
 export function pickRow(rand, ladder = T.BOT_LADDER) {
-  let r = rand() * ladder.reduce((t, row) => t + row.w, 0);
-  return ladder.find(row => (r -= row.w) < 0) || ladder[ladder.length - 1];
+  return weighted(ladder, row => row.w, rand, ladder[ladder.length - 1]);
 }
 
 // what a bot launches with, standing in for a player at `row` (rand: the world's seeded random)
