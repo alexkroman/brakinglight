@@ -164,7 +164,7 @@ export const seeded = seed => () => {
 };
 
 // aim & hit constants shared between physics, gear, and client HUD
-export const FACE_MIN = 0.35;
+const FACE_MIN = 0.35;
 export const AIM_HOLD = 0.5;   // after you let go of the aim stick, the gun keeps that aim this long before turning back to your walk
 export const faceOf = (dx, dy, prev) => (Math.hypot(dx, dy) >= FACE_MIN ? Math.atan2(dy, dx) : prev);
 export const REACH = 400;

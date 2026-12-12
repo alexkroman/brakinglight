@@ -64,7 +64,7 @@ export const Side = z.object({ id: z.enum(['human', 'visitor']) });
 export const Job = z.object({ id: z.enum(JOB_IDS) });
 export const Mods = z.object({ mods: z.array(z.enum(MOD_IDS)).max(MOD_SLOTS) });
 export const Have = z.object({ relics: z.array(z.string().max(40)).max(64) });
-export const Anon = z.object({ anon: z.string().regex(/^[a-z0-9]{8,16}$/), first: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), touch: z.boolean() });
+const Anon = z.object({ anon: z.string().regex(/^[a-z0-9]{8,16}$/), first: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), touch: z.boolean() });
 export const Perf = z.object({ fps: z.number().min(0).max(1000), low: z.number().min(0).max(1000), long: z.number().min(0).max(1), ping: z.number().min(0).max(60000), w: z.number().int().min(0).max(10000), h: z.number().int().min(0).max(10000), secs: z.number().min(0).max(36000) });
 export const Away = z.object({}).strict();
 export const Crew = z.object({ code: z.string().regex(/^[a-z0-9]{4,12}$/) });
@@ -97,7 +97,7 @@ const PLAYER = {
   wt: p => (p.tiers && p.tiers.weapon) || 1, at: p => (p.tiers && p.tiers.armor) || 1, gt: p => (p.tiers && p.tiers.gadget) || 1,
   kills: p => Math.min(255, p.kills), score: p => Math.min(65535, (p.bounty || 0) + (p.banked || 0)),
   killer: p => p.killer || '', killerId: p => p.killerId || 0, build: p => p.build, side: p => p.side, bot: p => !!p.bot,
-  ammo: p => Math.max(0, p.ammo ?? 0), rl: p => { if (!(p.reloadT > 0)) return 0; const W = weaponOf(p); return W && W.reload ? Math.max(1, Math.min(100, Math.round(100 * (1 - p.reloadT / W.reload)))) : 0; },
+  ammo: p => Math.max(0, p.ammo ?? 0), rl: p => { if (!(p.reloadT > 0)) return 0; const W = weaponOf(p); return W && W.reload ? clamp(Math.round(100 * (1 - p.reloadT / W.reload)), 1, 100) : 0; },
   salvage: p => Math.min(65535, p.salvage || 0), cores: p => Math.min(255, p.cores || 0), relics: p => Math.min(255, (p.relics || []).length), mats: p => Math.min(255, (p.mats || []).length), ext: p => Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)),
   team: p => p.team || 0,
   cargo: p => (p.cargo || []).join(','), cp: p => clamp(p.cp || 0, 0, 100), cn: p => Math.min(255, p.cn || 0), ch: p => { let a = 0; if (p.cheld) for (const s of p.cheld) a |= 1 << (s.id & 7); return a; },
@@ -111,9 +111,9 @@ const PAD = { x: d => d.x | 0, y: d => d.y | 0, open: d => d.open, in: (d, m) =>
   call: (d, m) => (d.call ? Math.max(1, Math.ceil(EXTRACT - (m.time - d.call.t))) : 0), out: (d, m) => Math.min(255, Math.max(0, Math.ceil(d.closeAt - m.time))) };
 const SENTRY = { x: q => q.x, y: q => q.y, a: q => Math.round(q.aim * 50) / 50, on: q => !!q.tgt, hurt: (q, m) => m.time - q.hitT < 0.15,
   hp: q => Math.min(65535, Math.max(0, Math.ceil(q.hp))), hpMax: q => q.hpMax || 280, e: q => !!q.elite, name: q => q.name || 'SENTRY',
-  k: q => Math.max(0, SENTRY_KINDS.indexOf(q.kind)), ch: (q, m) => (q.chargeT ? Math.max(1, Math.min(100, Math.round(100 * (m.time - q.chargeS) / Math.max(0.01, q.chargeT - q.chargeS)))) : 0) };
+  k: q => Math.max(0, SENTRY_KINDS.indexOf(q.kind)), ch: (q, m) => (q.chargeT ? clamp(Math.round(100 * (m.time - q.chargeS) / Math.max(0.01, q.chargeT - q.chargeS)), 1, 100) : 0) };
 export const WALL = { x: w => w.x, y: w => w.y, w: w => w.w, h: w => w.h, k: w => w.k };
-const MARK = { x: k => k.x | 0, y: k => k.y | 0, k: k => k.k, n: k => k.n, v: k => Math.max(0, Math.min(65535, k.v | 0)), on: k => !!k.on };
+const MARK = { x: k => k.x | 0, y: k => k.y | 0, k: k => k.k, n: k => k.n, v: k => clamp(k.v | 0, 0, 65535), on: k => !!k.on };
 const STATE = {
   deal: ({ m }) => m.deal, shift: ({ m }) => m.shift & 0xffff, t: ({ m }) => m.time | 0, size: ({ m }) => m.size,
   alive: ({ info }) => info.alive, people: ({ info }) => info.people, evac: ({ m }) => m.evac, closed: ({ m }) => m.closed,

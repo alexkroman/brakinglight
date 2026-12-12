@@ -1,6 +1,6 @@
 // Pure-JS 2D spatial grid collision, movement, ray/shape casts, and aim assist.
 // Shared by the server and the phone so client prediction and server authority agree identically.
-import { ASSIST, CRIT_AT, PRECISION, RAIDER_R } from './constants.js';
+import { ASSIST, CRIT_AT, PRECISION, RAIDER_R, clamp } from './constants.js';
 
 // a fence (k 'f', chain-link) stops a drone but not a shot or a look
 export const seeThrough = w => w.k === 'f';   // shots and sight pass it
@@ -45,6 +45,12 @@ export function makeWorld(walls) {
     walls: ws, cells, minCx, minCy, cols, rows, stamp: 0,
     drones: [],
   };
+}
+
+// for (x, y) inside wall w: its nearest face (0 left, 1 right, 2 top, 3 bottom)
+function nearestFace(w, x, y) {
+  const dl = x - w.x0, dr = w.x1 - x, dt = y - w.y0, db = w.y1 - y, m = Math.min(dl, dr, dt, db);
+  return m === dl ? 0 : m === dr ? 1 : m === dt ? 2 : 3;
 }
 
 export function addDrone(phys, x, y, who) {
@@ -94,11 +100,10 @@ function resolveWalls(phys, x, y) {
             const d = Math.sqrt(d2), push = R - d;
             x += (vx / d) * push; y += (vy / d) * push;
           } else {
-            const dl = x - w.x0, dr = w.x1 - x, dt = y - w.y0, db = w.y1 - y;
-            const m = Math.min(dl, dr, dt, db);
-            if (m === dl) x = w.x0 - R;
-            else if (m === dr) x = w.x1 + R;
-            else if (m === dt) y = w.y0 - R;
+            const f = nearestFace(w, x, y);
+            if (f === 0) x = w.x0 - R;
+            else if (f === 1) x = w.x1 + R;
+            else if (f === 2) y = w.y0 - R;
             else y = w.y1 + R;
           }
           moved = true;
@@ -127,7 +132,7 @@ export function moveDrone(phys, col, x, y, dx, dy, speed, dt, half) {
     }
   }
   const lim = half - RAIDER_R;
-  x = Math.max(-lim, Math.min(lim, x)); y = Math.max(-lim, Math.min(lim, y));
+  x = clamp(x, -lim, lim); y = clamp(y, -lim, lim);
   if (col) { col.x = x; col.y = y; }
   return { x, y };
 }
@@ -137,30 +142,6 @@ export function pushApart(phys, col, me, other, dt, half) {
   const d = Math.hypot(other.x - me.x, other.y - me.y);
   if (d >= RAIDER_R * 2 || d <= 0) return { x: me.x, y: me.y };
   return moveDrone(phys, col, me.x, me.y, (me.x - other.x) / d, (me.y - other.y) / d, (RAIDER_R * 2 - d) / 2 / dt, dt, half);
-}
-
-// slab test: does segment (ax, ay) -> (ax + dx, ay + dy) intersect AABB [x0, y0, x1, y1]?
-function segHitsRect(ax, ay, dx, dy, x0, y0, x1, y1) {
-  let tmin = 0, tmax = 1;
-  if (dx === 0) { if (ax < x0 || ax > x1) return false; }
-  else {
-    const inv = 1 / dx;
-    let t1 = (x0 - ax) * inv, t2 = (x1 - ax) * inv;
-    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-    if (t1 > tmin) tmin = t1;
-    if (t2 < tmax) tmax = t2;
-    if (tmin > tmax) return false;
-  }
-  if (dy === 0) { if (ay < y0 || ay > y1) return false; }
-  else {
-    const inv = 1 / dy;
-    let t1 = (y0 - ay) * inv, t2 = (y1 - ay) * inv;
-    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-    if (t1 > tmin) tmin = t1;
-    if (t2 < tmax) tmax = t2;
-    if (tmin > tmax) return false;
-  }
-  return true;
 }
 
 // 2D DDA grid traversal for fast boolean line-of-sight checks
@@ -188,7 +169,7 @@ function rayBlocked(phys, ax, ay, bx, by, solidOnly) {
           const w = bucket[k];
           if (w.stamp === stamp || (solidOnly && !w.solid)) continue;
           w.stamp = stamp;
-          if (segHitsRect(ax, ay, dx, dy, w.x0, w.y0, w.x1, w.y1)) return true;
+          if (segRectHit(ax, ay, dx, dy, w.x0, w.y0, w.x1, w.y1, _hit)) return true;
         }
       }
     }
@@ -234,35 +215,8 @@ const _hit = { t: 0, nx: 0, ny: 0 };
 // pass: a rig the shot flies through (a crewmate), or null
 export function castShot(phys, x, y, vx, vy, dt, shooter, pass = null) {
   const dx = vx * dt, dy = vy * dt;
-  let bestT = 2, bestDrone = null, bestNx = 0, bestNy = 0;
   // 1. Solid walls (expanded by SHOT_R for swept ball of radius 2)
-  const cols = phys.cols, rows = phys.rows;
-  if (cols) {
-    const minX = (dx < 0 ? x + dx : x) - SHOT_R, maxX = (dx > 0 ? x + dx : x) + SHOT_R;
-    const minY = (dy < 0 ? y + dy : y) - SHOT_R, maxY = (dy > 0 ? y + dy : y) + SHOT_R;
-    const cx0 = Math.max(0, Math.floor(minX / GRID_CELL) - phys.minCx);
-    const cx1 = Math.min(cols - 1, Math.floor(maxX / GRID_CELL) - phys.minCx);
-    const cy0 = Math.max(0, Math.floor(minY / GRID_CELL) - phys.minCy);
-    const cy1 = Math.min(rows - 1, Math.floor(maxY / GRID_CELL) - phys.minCy);
-    if (cx0 <= cx1 && cy0 <= cy1) {
-      const cells = phys.cells, stamp = ++phys.stamp;
-      for (let cy = cy0; cy <= cy1; cy++) {
-        const rowOff = cy * cols;
-        for (let cx = cx0; cx <= cx1; cx++) {
-          const bucket = cells[rowOff + cx];
-          if (!bucket) continue;
-          for (let k = 0; k < bucket.length; k++) {
-            const w = bucket[k];
-            if (w.stamp === stamp || !w.solid) continue;
-            w.stamp = stamp;
-            if (segRectHit(x, y, dx, dy, w.x0 - SHOT_R, w.y0 - SHOT_R, w.x1 + SHOT_R, w.y1 + SHOT_R, _hit) && _hit.t < bestT) {
-              bestT = _hit.t; bestNx = _hit.nx; bestNy = _hit.ny;
-            }
-          }
-        }
-      }
-    }
-  }
+  let bestT = castWalls(phys, x, y, dx, dy, SHOT_R), bestDrone = null, bestNx = _wall.nx, bestNy = _wall.ny;
   // 2. Drones (swept ball SHOT_R vs ball RAIDER_R -> ray vs circle of radius RAIDER_R + SHOT_R): only those in the
   // drone grid's cells around the shot's path (syncQueries builds it once a step)
   const a = dx * dx + dy * dy;
@@ -293,35 +247,46 @@ export function castShot(phys, x, y, vx, vy, dt, shooter, pass = null) {
 
 // a ray along (vx, vy) for dt against solid walls (ignoring chain-link fences): hit time and outward surface normal, or null
 export function castWallRay(phys, x, y, vx, vy, dt) {
-  const cols = phys.cols, rows = phys.rows;
-  if (!cols) return null;
   const dx = vx * dt, dy = vy * dt;
   if (dx * dx + dy * dy < 1e-12) return null;
-  const minX = dx < 0 ? x + dx : x, maxX = dx > 0 ? x + dx : x;
-  const minY = dy < 0 ? y + dy : y, maxY = dy > 0 ? y + dy : y;
-  const cx0 = Math.max(0, Math.floor(minX / GRID_CELL) - phys.minCx);
-  const cx1 = Math.min(cols - 1, Math.floor(maxX / GRID_CELL) - phys.minCx);
-  const cy0 = Math.max(0, Math.floor(minY / GRID_CELL) - phys.minCy);
-  const cy1 = Math.min(rows - 1, Math.floor(maxY / GRID_CELL) - phys.minCy);
-  if (cx0 > cx1 || cy0 > cy1) return null;
-  const cells = phys.cells, stamp = ++phys.stamp;
+  const t = castWalls(phys, x, y, dx, dy, 0);
+  return t <= 1 ? { t: t * dt, nx: _wall.nx, ny: _wall.ny } : null;
+}
+
+// the segment (x, y) -> (x + dx, y + dy) against the solid walls, each grown by pad on every side (a shot's radius):
+// the first hit's time along it (0..1; 2 for none), its outward normal left in _wall
+const _wall = { nx: 0, ny: 0 };
+function castWalls(phys, x, y, dx, dy, pad) {
   let bestT = 2, bestNx = 0, bestNy = 0;
-  for (let cy = cy0; cy <= cy1; cy++) {
-    const rowOff = cy * cols;
-    for (let cx = cx0; cx <= cx1; cx++) {
-      const bucket = cells[rowOff + cx];
-      if (!bucket) continue;
-      for (let k = 0; k < bucket.length; k++) {
-        const w = bucket[k];
-        if (w.stamp === stamp || !w.solid) continue;
-        w.stamp = stamp;
-        if (segRectHit(x, y, dx, dy, w.x0, w.y0, w.x1, w.y1, _hit) && _hit.t < bestT) {
-          bestT = _hit.t; bestNx = _hit.nx; bestNy = _hit.ny;
+  const cols = phys.cols, rows = phys.rows;
+  if (cols) {
+    const minX = (dx < 0 ? x + dx : x) - pad, maxX = (dx > 0 ? x + dx : x) + pad;
+    const minY = (dy < 0 ? y + dy : y) - pad, maxY = (dy > 0 ? y + dy : y) + pad;
+    const cx0 = Math.max(0, Math.floor(minX / GRID_CELL) - phys.minCx);
+    const cx1 = Math.min(cols - 1, Math.floor(maxX / GRID_CELL) - phys.minCx);
+    const cy0 = Math.max(0, Math.floor(minY / GRID_CELL) - phys.minCy);
+    const cy1 = Math.min(rows - 1, Math.floor(maxY / GRID_CELL) - phys.minCy);
+    if (cx0 <= cx1 && cy0 <= cy1) {
+      const cells = phys.cells, stamp = ++phys.stamp;
+      for (let cy = cy0; cy <= cy1; cy++) {
+        const rowOff = cy * cols;
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const bucket = cells[rowOff + cx];
+          if (!bucket) continue;
+          for (let k = 0; k < bucket.length; k++) {
+            const w = bucket[k];
+            if (w.stamp === stamp || !w.solid) continue;
+            w.stamp = stamp;
+            if (segRectHit(x, y, dx, dy, w.x0 - pad, w.y0 - pad, w.x1 + pad, w.y1 + pad, _hit) && _hit.t < bestT) {
+              bestT = _hit.t; bestNx = _hit.nx; bestNy = _hit.ny;
+            }
+          }
         }
       }
     }
   }
-  return bestT <= 1 ? { t: bestT * dt, nx: bestNx, ny: bestNy } : null;
+  _wall.nx = bestNx; _wall.ny = bestNy;
+  return bestT;
 }
 
 // closest point on any solid wall collider, or null
@@ -343,11 +308,10 @@ export function projectWall(phys, x, y) {
     const inside = x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1;
     let px, py, d2;
     if (inside) {
-      const dl = x - w.x0, dr = w.x1 - x, dt = y - w.y0, db = w.y1 - y;
-      const m = Math.min(dl, dr, dt, db);
-      if (m === dl) { px = w.x0; py = y; }
-      else if (m === dr) { px = w.x1; py = y; }
-      else if (m === dt) { px = x; py = w.y0; }
+      const f = nearestFace(w, x, y);
+      if (f === 0) { px = w.x0; py = y; }
+      else if (f === 1) { px = w.x1; py = y; }
+      else if (f === 2) { px = x; py = w.y0; }
       else { px = x; py = w.y1; }
       d2 = 0;
     } else {

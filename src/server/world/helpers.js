@@ -82,10 +82,7 @@ export function moveStatsOf(p) {
     p._msKey = 'ok';
     const W = weaponOf(p);
     const b = BUILDS[p.build], me = p.rigModFx;
-    const move = ((W || {}).move || 0) + ((S.gearStats(p.kit.armor, at) || {}).move || 0) + ((GEAR[p.kit.gadget] || {}).move || 0)
-      + (b && b.move ? b.move : 0) + (me ? me.move : 0);
-    let kick = (W || {}).kick || 1;
-    if (b && b.kickBonus) kick = Math.min(1, kick + (1 - kick) * b.kickBonus);
+    const { move, kick } = S.moveKick(W, S.gearStats(p.kit.armor, at), p.kit.gadget, b, me);
     p._ms = { base: SPEED * (1 + move), kick, regen: S.regenOf(p.kit, gt, p.build, at), arMax: armorOf(p) };
   }
   return p._ms;

@@ -769,7 +769,7 @@ function statRows(g, other, showMarks) {
   if (!g) return nothing;
   const st = statsOf(g), ot = Object.fromEntries(statsOf(other));
   return st.map(([k, v]) => {
-    const top = TOP[g.slot + k] || 1, w = Math.max(4, Math.min(100, Math.round(100 * Math.max(0, v) / top))), o = ot[k] ?? (k === 'SPEED' ? 1 : 0);
+    const top = TOP[g.slot + k] || 1, w = S.clamp(Math.round(100 * Math.max(0, v) / top), 4, 100), o = ot[k] ?? (k === 'SPEED' ? 1 : 0);
     const diff = showMarks && Math.abs(v - o) > top * 0.02;
     return html`<div class="st">${k}<div class="bar"><i style="width:${w}%;background:${g.color}"></i></div>${diff ? (v > o ? html`<b class="up">▲</b>` : html`<b class="dn">▼</b>`) : html`<b></b>`}</div>`;
   });
@@ -1000,7 +1000,7 @@ const benchEl = document.getElementById('modbench');
 let benchSlot = 0;
 function openModBench(slotIdx = 0) {
   const prevScroll = benchEl.style.display === 'block' ? benchEl.scrollTop : 0;
-  benchSlot = Math.max(0, Math.min(S.MOD_SLOTS - 1, slotIdx));
+  benchSlot = S.clamp(slotIdx, 0, S.MOD_SLOTS - 1);
   const ac = activeCarry(), wKey = launchWeapon(), wTier = (ac && ac.tiers && ac.tiers.weapon) || 1;
   const base = S.gearStats(wKey, wTier) || GEAR[wKey], eff = S.weaponStats(base, modPick), cm = carriedMods();
   const availForSlot = Math.max(0, stash - buildLaunchCost(build) - modLaunchCost(modPick.filter((_, i) => i !== benchSlot)));
@@ -1028,7 +1028,7 @@ function openModBench(slotIdx = 0) {
       <div class="lore">${L.GUN_NOTES[GEAR[wKey]?.name] || ''}</div>
       ${traitPills(eff)}
       ${statsOf(eff).map(([k, v]) => {
-        const top = TOP['weapon' + k] || 1, pct = Math.max(4, Math.min(100, Math.round(100 * Math.max(0, v) / top)));
+        const top = TOP['weapon' + k] || 1, pct = S.clamp(Math.round(100 * Math.max(0, v) / top), 4, 100);
         const val = k === 'AIM' || k === 'SPEED' ? `${Math.round(v * 100)}%` : Number(v.toFixed(1));
         return html`<div class="st">${k}<div class="bar"><i style="width:${pct}%;background:${base.color}"></i></div><span>${val}</span></div>`;
       })}
@@ -2127,14 +2127,14 @@ class Battle {
     const X0 = bx, X1 = LW - bx, Y1 = LH - by, BOT = Math.min(Y1, TOUCH ? Math.floor((stickAt(w, h).top - 12) / PX) : LH);
     const edge = (X, Y, lo, hi) => {
       if (X > X0 + 3 && X < X1 - 3 && Y > Math.max(24, by + 3) && Y < Y1 - 3) return null;
-      const at = [Math.round(Math.max(X0 + lo, Math.min(X1 - hi, X))), Math.round(Math.max(Math.max(24, by) + lo, Math.min(BOT - hi, Y)))];
+      const at = [Math.round(S.clamp(X, X0 + lo, X1 - hi)), Math.round(S.clamp(Y, Math.max(24, by) + lo, BOT - hi))];
       blocks.push([at[0] - 5, at[1] - 5, 11, 11]);
       return at;
     };
     const placedLabels = [], hudR = hudBoxes().map(el => [el.left / PX, el.top / PX, el.width / PX, el.height / PX]);
     blocks.push(...hudR);
     const edgeLabel = (str, mx, y, col) => {
-      const tw = clean(str).length * 4 - 1, cx = Math.max(X0 + tw / 2 + 4, Math.min(X1 - tw / 2 - 4, mx));
+      const tw = clean(str).length * 4 - 1, cx = S.clamp(mx, X0 + tw / 2 + 4, X1 - tw / 2 - 4);
       let ly = y;
       // Keep top-right labels clear of minimap + killfeed
       if (cx > X1 - 68 && ly < 64) ly = Math.max(ly, 64);
@@ -2224,7 +2224,7 @@ class Battle {
     this.miniCanvas.style.display = miniOn ? 'block' : 'none';
     if (miniOn) {
       const mc = this.mctx, M = MINI, wx0 = sp.rx - MINI_WIN / 2, wy0 = sp.ry - MINI_WIN / 2, k = MINI_BG / st.size;
-      const mm = (x, y, edge = false) => { let X = (x - wx0) / MINI_WIN * M, Y = (y - wy0) / MINI_WIN * M; if (edge) { X = Math.max(2, Math.min(M - 3, X)); Y = Math.max(2, Math.min(M - 3, Y)); } return [Math.round(X), Math.round(Y)]; };
+      const mm = (x, y, edge = false) => { let X = (x - wx0) / MINI_WIN * M, Y = (y - wy0) / MINI_WIN * M; if (edge) { X = S.clamp(X, 2, M - 3); Y = S.clamp(Y, 2, M - 3); } return [Math.round(X), Math.round(Y)]; };
       const inWin = (x, y) => x > wx0 && x < wx0 + MINI_WIN && y > wy0 && y < wy0 + MINI_WIN;
       mc.fillStyle = '#0b0a08'; mc.fillRect(0, 0, M, M);
       mc.drawImage(this.miniBg, (wx0 + half) * k, (wy0 + half) * k, MINI_WIN * k, MINI_WIN * k, 0, 0, M, M);
@@ -2410,7 +2410,7 @@ class Sticks {
       this.ringAt(d.instance && d.instance.position);
       if (d.distance >= STICK_R * DEAD) {
         const a = Math.atan2(-Math.sin(d.angle.radian), Math.cos(d.angle.radian));
-        this.aimK = Math.max(0, Math.min(1, (d.distance / STICK_R - DEAD) / (AIM_SMOOTH.full - DEAD)));
+        this.aimK = S.clamp((d.distance / STICK_R - DEAD) / (AIM_SMOOTH.full - DEAD), 0, 1);
         if (this.resting || aimA === null) aimA = a;   // (the first push past the dead zone goes straight there)
         aiming = true; this.resting = false; this.aimRaw = a;
       }
