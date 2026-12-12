@@ -15,7 +15,7 @@ export const Player = schema({
   ammo: t.uint8().default(0), rl: t.uint8().default(0),
   salvage: t.uint16().default(0), cores: t.uint8().default(0), relics: t.uint8().default(0), mats: t.uint8().default(0), ext: t.uint8().default(0),
   team: t.uint16().default(0),   // a crew (everyone who came in on one invite link): 0 for none
-  cargo: t.string().default(''), cp: t.uint8().default(0), cn: t.uint8().default(0), ch: t.uint8().default(0), tk: t.boolean().default(false), tx: t.int16().default(0), ty: t.int16().default(0),   // tk/tx/ty: a RECORD step's target, when near; contracts: cargo carried (ids), how far along the step's action (0-100), places held (how many; which, by id bit)
+  cargo: t.string().default(''), cp: t.uint8().default(0), cn: t.uint8().default(0), ch: t.uint8().default(0), cpc: t.boolean().default(false), cpd: t.boolean().default(false), tk: t.boolean().default(false), tx: t.int16().default(0), ty: t.int16().default(0),   // cpc: cp is the crate's count, not the step's; cpd: cp is draining (off the spot); tk/tx/ty: a RECORD step's target, when near; contracts: cargo carried (ids), how far along the step's action (0-100), places held (how many; which, by id bit)
 }, 'Player');
 
 export const Item = schema({ x: t.int16().default(0), y: t.int16().default(0), k: t.string().default('s'), v: t.string().default(''), t: t.uint8().default(1) }, 'Item');
@@ -101,6 +101,7 @@ const PLAYER = {
   salvage: p => Math.min(65535, p.salvage || 0), cores: p => Math.min(255, p.cores || 0), relics: p => Math.min(255, (p.relics || []).length), mats: p => Math.min(255, (p.mats || []).length), ext: p => Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)),
   team: p => p.team || 0,
   cargo: p => (p.cargo || []).join(','), cp: p => clamp(p.cp || 0, 0, 100), cn: p => Math.min(255, p.cn || 0), ch: p => { let a = 0; if (p.cheld) for (const s of p.cheld) a |= 1 << (s.id & 7); return a; },
+  cpc: p => !!p.cpc, cpd: p => !!p.cpd,
   tk: p => !!p.cT, tx: p => (p.cT ? p.cT.x | 0 : 0), ty: p => (p.cT ? p.cT.y | 0 : 0),
 };
 const ITEM = { x: it => it.x | 0, y: it => it.y | 0, k: it => it.k, v: it => String(it.v), t: it => it.t || 1 };

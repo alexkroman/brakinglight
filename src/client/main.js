@@ -848,9 +848,9 @@ const heldMark = (self, m) => !!(launchedJob && launchedJob.goal === 'hold' && S
 const HOLD_R = 100;   // how near a hold has to stand to start (contracts.js CT.HOLD_R)
 const markCol = (m, blink) => (m.k === 'target' ? (blink ? '#ffffff' : '#ffd27a') : m.k === 'cargo' ? (blink ? '#ffffff' : '#7fe0ff') : m.k === 'hauler' || m.k === 'ward' ? (m.on && blink ? '#ff5a3a' : '#7fc8ff')
   : m.k === 'relay' && m.on ? (blink ? '#ffffff' : '#7fe0ff') : '#bfe8ff');
-// what the ring round your rig is counting (state cp): your contract step's action, or the crate at the east door
-const atMark = (self, k, r) => !!room && [...room.state.marks].some(m => m.k === k && Math.hypot(m.x - self.x, m.y - self.y) < r);
-const cpLabel = (j, self) => (atMark(self, 'crate', 60) && !(j && j.contract && !jobDone && j.goal === 'leave' && j.at === 'crate') ? 'THE CRATE'
+// what the ring round your rig is counting (state cp): the crate at the east door (the server says so: cpc), or your
+// contract step's action
+const cpLabel = (j, self) => (self.cpc ? 'THE CRATE'
   : !j || !j.contract || jobDone ? ''   // (the step's just done: what's left of its count is a beat behind)
   : { record: 'RECORDING', retrieve: 'PULLING IT', hold: 'HOLDING', deliver: j.at === 'crate' ? 'LEAVING THE THREAD' : j.at === 'wreck' ? 'TYING THE CORD' : 'DELIVERING', guard: 'GUARDING' }[S.typeOf(j)] || 'WORKING');   // standing lost with each buyer for downing a hauler (LORE.md: Contracts)
 let toast = null;   // { text, color, act: { label, fn } | null, until }
@@ -2278,9 +2278,7 @@ class Battle {
     const crack = now - this.crackT < 500 && blink;
     const pad = live ? padNear : null;
     // your step's count going down (stepped off the place, out of the recorder's reach): say where to be
-    if (live && self.cp > 0 && self.cp < (this.cpPrev || 0)) this.cpFallT = now;
-    this.cpPrev = live ? self.cp : 0;
-    const draining = live && self.cp > 0 && now - (this.cpFallT || -1e9) < 700;
+    const draining = live && self.cp > 0 && self.cpd;   // (you stepped off: the count is running back down)
     const lj0 = launchedJob && launchedJob.contract && !jobDone ? launchedJob : null;
     const haulDue = lj0 && lj0.goal === 'escort' && lj0.at === 'hauler' && st.haulT > 0 ? st.haulT : 0;
     const key = [st.alive, st.people, self.s, self.hp, self.ar, self.ammo, self.rl, self.kills, self.score,

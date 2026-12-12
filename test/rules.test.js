@@ -1337,12 +1337,18 @@ test('contracts: scan, fetch, hold, leave and escort each get done in the city',
   const before = C.shared.pump; w.extract(e);
   assert.ok(e.jobDone && C.shared.pump === before + 1, 'getting one out counts toward the shared total');
 
-  const t = go('T', 'thread');
-  run(4, () => put(t, C.spots.crate));
+  const t = go('T', 'thread'), off = { x: C.spots.crate.x - 900, y: C.spots.crate.y };
+  run(1, () => put(t, C.spots.crate));
+  assert.ok(t.cp > 0 && !t.cpc && !t.cpd, "at the crate on a step, the ring counts the step (the phone is told it isn't the crate's)");
+  run(0.2, () => put(t, off));
+  assert.ok(t.cp > 0 && t.cpd, 'stepping off runs the count back down, and the phone is told so');
+  run(3.2, () => put(t, C.spots.crate));
   assert.ok(t.cmet && C.spots.crate.held.length === 1, "Kade's thread goes in the crate at the east door");
   const u = go('U', 'clear'); u.relics = ['A DOG TAG'];
   const away = { x: C.spots.crate.x - 900, y: C.spots.crate.y };
-  run(3.5, () => { put(u, C.spots.crate); put(t, away); });
+  run(1, () => { put(u, C.spots.crate); put(t, away); });
+  assert.ok(u.cp > 0 && u.cpc && !u.cpd, "with no step to work, the ring counts the crate, and the phone is told so");
+  run(2.5, () => { put(u, C.spots.crate); put(t, away); });
   assert.ok(C.spots.crate.held.length === 0, 'anyone standing still at the crate takes what is in it');
   run(3.5, () => { put(u, C.spots.crate); put(t, away); });
   assert.ok(C.spots.crate.held.length === 1 && C.spots.crate.held[0].v === 'A DOG TAG' && !u.relics.length, 'and leaves something of theirs when it is empty');

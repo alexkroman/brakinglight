@@ -275,6 +275,8 @@ export function makeContracts(ctx) {
     const seen = pool.filter(t => dist(p, t) < CT.SCAN_R && !ctx.blocked(p, t));
     return nearest(p, seen.length ? seen : pool);
   }
+  // off the spot: the count runs back down (and the phone says so: cpd)
+  function drain(p, by) { p.cprog = Math.max(0, p.cprog - by); p.cpd = p.cprog > 0; }
   function work(p, dt) {
     const j = stepOf(p); if (!j) return;
     if (j.goal === 'scan' && !p.cmet) {
@@ -292,7 +294,7 @@ export function makeContracts(ctx) {
       p.cp = pct(p.cprog, j.n);
       if (p.cprog >= j.n) met(p);
     } else if (j.goal === 'fetch' && j.at === 'ghost' && !p.cargo.includes(j.cargo)) {
-      if (dist(p, ghost) < CT.NEAR + 10) p.cprog += dt; else p.cprog = Math.max(0, p.cprog - dt);
+      if (dist(p, ghost) < CT.NEAR + 10) p.cprog += dt; else drain(p, dt);
       p.cp = pct(p.cprog, j.n);
       if (p.cprog >= j.n) {
         if (roomFor(p, j.cargo)) { take(p, j.cargo); p.cprog = 0; p.cp = 0; }
@@ -308,7 +310,7 @@ export function makeContracts(ctx) {
         if (Math.floor(p.cprog) !== Math.floor(p.cprog - dt)) ctx.noise(r, p);
         if (loud) { if (now - (r.guardT ?? -9) > 2) r.waveT = 0; r.guardT = now; r.name = WARD_NAME[j.at]; raid(r, now, loud); }
         if (p.cprog >= need) { p.cheld.add(r); p.cn = p.cheld.size; p.cprog = 0; p.holdAt = null; r.waveT = 0; ctx.event(['p', p.id, `${j.name} ${p.cheld.size}/${j.n}`, '#7fe0ff']); }
-      } else if (p.holdAt) { p.cprog = Math.max(0, p.cprog - dt * CT.HOLD_DECAY); if (!p.cprog) p.holdAt = null; }
+      } else if (p.holdAt) { drain(p, dt * CT.HOLD_DECAY); if (!p.cprog) p.holdAt = null; }
       p.cp = p.holdAt ? pct(p.cprog, need) : 0;
       if (p.cheld.size >= j.n) met(p);
     } else if (j.goal === 'leave' && !p.cmet && p.cargo.includes(j.cargo)) {
@@ -316,7 +318,7 @@ export function makeContracts(ctx) {
       if (at && dist(p, at) < CT.HOLD_R) {   // (the same ring a hold stands in)
         if (j.clean && p.kills) { if (ctx.time() - (p.cleanT || -9) > 3) { p.cleanT = ctx.time(); ctx.event(['p', p.id, 'NOT WITH A RIG DOWN: THESSA ASKED', '#ff9a5a']); } }
         else { p.cprog += dt; if (Math.floor(p.cprog) !== Math.floor(p.cprog - dt)) ctx.noise(at, p); }
-      } else p.cprog = Math.max(0, p.cprog - dt);
+      } else drain(p, dt);
       p.cp = pct(p.cprog, j.n);
       if (p.cprog >= j.n) {
         p.cargo.splice(p.cargo.indexOf(j.cargo), 1);
@@ -338,7 +340,7 @@ export function makeContracts(ctx) {
     const top = c.held[c.held.length - 1];
     if (!top && !(p.mats || []).length && !p.relics.length) { p.crateT = 0; return; }
     if (top && top.k !== 'thread' && ctx.bagFree(p) < 1) { p.crateT = 0; return; }
-    p.crateT += dt; if (!j || p.cmet) p.cp = pct(p.crateT, CT.CRATE.time);
+    p.crateT += dt; if (!j || p.cmet) { p.cp = pct(p.crateT, CT.CRATE.time); p.cpc = true; }
     if (p.crateT < CT.CRATE.time) return;
     p.crateT = 0; p.cp = 0;
     if (top) {
@@ -363,6 +365,7 @@ export function makeContracts(ctx) {
     for (const p of ctx.field()) {
       if (!p.cargo) launch(p);
       if (!stepOf(p) || p.cmet) { p.cp = 0; p.cT = null; }
+      p.cpc = p.cpd = false;   // (what cp counts, and whether it's falling: set afresh by work and useCrate)
       work(p, dt); useCrate(p, dt);
     }
   }
