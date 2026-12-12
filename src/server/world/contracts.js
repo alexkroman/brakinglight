@@ -19,6 +19,10 @@ export const CT = {
   SCAN_R: 320,          // how near a scan has to be (in sight, too)
   NEAR: 60,             // how near a fetch, hold or leave has to stand
   HOLD: 6,              // seconds a place has to be held (unless the step says t)
+  HOLD_R: 100,          // how near a hold (or a guard setting a site running) has to stand to start
+  HOLD_KEEP: 150,       // once started, how far it can drift (dodging) and still count
+  HOLD_DECAY: 0.5,      // stepped right off: what's done drains at this much a second, not all at once
+  HOLD_RAID: { pumps: { wave: [4, 10], pack: [1, 2] } },   // places whose hold the Seal sends packs at: the first pack 4 s in, then one every 10 s
   WARD: { hp: 600, r: 16, near: 300, idle: 20, loud: 2 },   // a guarded site: its health, how near a guard has to stay, how long it runs with no guard, how often it's heard
   CRATE: { time: 3, r: 46, keep: 3 },   // standing still at the crate this long leaves or takes one thing; it holds 3
   GHOST: { speed: 60, wait: [2, 6] },   // the Exit Four rig: its pace, and how long it stands between walks
@@ -148,12 +152,12 @@ export function makeContracts(ctx) {
     if (h.col) h.col.setTranslation({ x: h.x, y: h.y });
   }
   // a guard by it (the hauler or a ward): the Seal comes for it, a pack at a time
-  function raid(h, t) {
+  function raid(h, t, { wave, pack } = CT.HAULER) {
     if (t - h.guardT >= 1) return;
-    if (!h.waveT) { h.waveT = t + CT.HAULER.wave[0]; return; }
+    if (!h.waveT) { h.waveT = t + wave[0]; return; }
     if (t < h.waveT) return;
-    h.waveT = t + CT.HAULER.wave[1];
-    if (ctx.ambush(h, Math.round(rand(...CT.HAULER.pack)))) ctx.say(`THE SEAL IS COMING FOR ${h.hauler ? 'THE ' + h.name : h.name}`, h);
+    h.waveT = t + wave[1];
+    if (ctx.ambush(h, Math.round(rand(...pack)))) ctx.say(`THE SEAL IS COMING FOR ${h.hauler ? 'THE ' + h.name : h.name}`, h);
   }
 
   // ---------- the wards: a site a guard set running ----------
@@ -183,7 +187,7 @@ export function makeContracts(ctx) {
   function guardOf(p, j) {
     if (j.at === 'hauler') return hauler.on && hauler.state === 'in' ? hauler : null;
     if (p.cWard && p.cWard.on) return p.cWard;
-    const s = listOf(j.at).find(o => dist(p, o) < CT.NEAR); if (!s) return null;
+    const s = listOf(j.at).find(o => dist(p, o) < CT.HOLD_R); if (!s) return null;
     return (p.cWard = s.ward && s.ward.on ? s.ward : startWard(s, j.at));
   }
 
@@ -279,14 +283,17 @@ export function makeContracts(ctx) {
         else if (ctx.time() - (p.fullT || -9) > 2) { p.fullT = ctx.time(); ctx.event(['p', p.id, 'BAG FULL: MAKE ROOM FOR THE RECORDER', '#ff9f1c']); }
       }
     } else if (j.goal === 'hold' && !p.cmet) {   // t seconds at each of n places of its kind: everyone sees where, and the Seal hears
-      const need = j.t || CT.HOLD, r = listOf(j.at).find(s => !p.cheld.has(s) && dist(p, s) < CT.NEAR);
+      // (step in near it to start; once started it counts while you dodge round it, and stepping off drains it slowly)
+      const need = j.t || CT.HOLD, now = ctx.time(), loud = CT.HOLD_RAID[j.at];
+      const r = listOf(j.at).find(s => !p.cheld.has(s) && dist(p, s) < (s === p.holdAt ? CT.HOLD_KEEP : CT.HOLD_R));
       if (r) {
-        if (p.holdAt !== r) { p.holdAt = r; p.cprog = 0; ctx.say(`${p.name} IS HOLDING ${PLACE[j.at]}`); }
-        r.by = p; r.byT = ctx.time(); p.cprog += dt;
+        if (p.holdAt !== r) { p.holdAt = r; p.cprog = 0; ctx.say(`${p.name} IS HOLDING ${PLACE[j.at]}`, r); }
+        r.by = p; r.byT = now; p.cprog += dt;
         if (Math.floor(p.cprog) !== Math.floor(p.cprog - dt)) ctx.noise(r, p);
-        if (p.cprog >= need) { p.cheld.add(r); p.cn = p.cheld.size; p.cprog = 0; p.holdAt = null; ctx.event(['p', p.id, `${j.name} ${p.cheld.size}/${j.n}`, '#7fe0ff']); }
-      } else { p.cprog = 0; p.holdAt = null; }
-      p.cp = r ? Math.min(100, Math.round(100 * p.cprog / need)) : 0;
+        if (loud) { if (now - (r.guardT ?? -9) > 2) r.waveT = 0; r.guardT = now; r.name = WARD_NAME[j.at]; raid(r, now, loud); }
+        if (p.cprog >= need) { p.cheld.add(r); p.cn = p.cheld.size; p.cprog = 0; p.holdAt = null; r.waveT = 0; ctx.event(['p', p.id, `${j.name} ${p.cheld.size}/${j.n}`, '#7fe0ff']); }
+      } else if (p.holdAt) { p.cprog = Math.max(0, p.cprog - dt * CT.HOLD_DECAY); if (!p.cprog) p.holdAt = null; }
+      p.cp = p.holdAt ? Math.min(100, Math.round(100 * p.cprog / need)) : 0;
       if (p.cheld.size >= j.n) met(p);
     } else if (j.goal === 'leave' && !p.cmet && p.cargo.includes(j.cargo)) {
       const at = nearest(p, listOf(j.at));   // (placing it is heard: the Seal knows where you're standing)
@@ -375,8 +382,8 @@ export function makeContracts(ctx) {
     for (const r of spots.relay) out.push({ k: 'relay', x: r.x, y: r.y, n: 'RELAY ROOM', v: r.id, on: !!r.by });
     out.push({ k: 'wreck', x: spots.wreck.x, y: spots.wreck.y, n: 'THE OLD FRAME', v: spots.wreck.cords, on: false });
     out.push({ k: 'crate', x: spots.crate.x, y: spots.crate.y, n: 'THE CRATE', v: spots.crate.held.length, on: false });
-    for (const s of spots.pumps) out.push({ k: 'pump', x: s.x, y: s.y, n: 'PUMP HOUSE', v: 0, on: !!s.by });
-    for (const s of spots.sheds) out.push({ k: 'shed', x: s.x, y: s.y, n: 'MOTOR SHED', v: 0, on: !!s.by });
+    for (const s of spots.pumps) out.push({ k: 'pump', x: s.x, y: s.y, n: 'PUMP HOUSE', v: s.id, on: !!s.by });
+    for (const s of spots.sheds) out.push({ k: 'shed', x: s.x, y: s.y, n: 'MOTOR SHED', v: s.id, on: !!s.by });
     for (const w of wards()) out.push({ k: 'ward', x: w.x, y: w.y, n: w.name, v: Math.max(1, Math.round(100 * w.hp / w.hpMax)), on: t - w.hitT < 2 });
     for (const r of spots.remnants || []) out.push({ k: 'remnant', x: r.x, y: r.y, n: r.id, v: r.i, on: false });
     if (spots.vault) out.push({ k: 'vault', x: spots.vault.x, y: spots.vault.y, n: 'CARROW SAVINGS', v: 0, on: !!spots.vault.open });

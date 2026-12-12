@@ -15,7 +15,7 @@ export const Player = schema({
   ammo: t.uint8().default(0), rl: t.uint8().default(0),
   salvage: t.uint16().default(0), cores: t.uint8().default(0), relics: t.uint8().default(0), mats: t.uint8().default(0), ext: t.uint8().default(0),
   team: t.uint16().default(0),   // a crew (everyone who came in on one invite link): 0 for none
-  cargo: t.string().default(''), cp: t.uint8().default(0), cn: t.uint8().default(0),   // contracts: cargo carried (ids), how far along the step's action (0-100), relays held
+  cargo: t.string().default(''), cp: t.uint8().default(0), cn: t.uint8().default(0), ch: t.uint8().default(0),   // contracts: cargo carried (ids), how far along the step's action (0-100), places held (how many; which, by id bit)
 }, 'Player');
 
 export const Item = schema({ x: t.int16().default(0), y: t.int16().default(0), k: t.string().default('s'), v: t.string().default(''), t: t.uint8().default(1) }, 'Item');
@@ -99,7 +99,7 @@ const PLAYER = {
   ammo: p => Math.max(0, p.ammo ?? 0), rl: p => { if (!(p.reloadT > 0)) return 0; const W = weaponOf(p); return W && W.reload ? Math.max(1, Math.min(100, Math.round(100 * (1 - p.reloadT / W.reload)))) : 0; },
   salvage: p => Math.min(65535, p.salvage || 0), cores: p => Math.min(255, p.cores || 0), relics: p => Math.min(255, (p.relics || []).length), mats: p => Math.min(255, (p.mats || []).length), ext: p => Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)),
   team: p => p.team || 0,
-  cargo: p => (p.cargo || []).join(','), cp: p => Math.max(0, Math.min(100, p.cp || 0)), cn: p => Math.min(255, p.cn || 0),
+  cargo: p => (p.cargo || []).join(','), cp: p => Math.max(0, Math.min(100, p.cp || 0)), cn: p => Math.min(255, p.cn || 0), ch: p => [...(p.cheld || [])].reduce((a, s) => a | (1 << (s.id & 7)), 0),
 };
 const ITEM = { x: it => it.x | 0, y: it => it.y | 0, k: it => it.k, v: it => String(it.v), t: it => it.t || 1 };
 const CRATE = { x: c => c.x | 0, y: c => c.y | 0, open: c => c.open, t: c => Math.round(c.t * 20) / 20, v: c => !!c.vault };

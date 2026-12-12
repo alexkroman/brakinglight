@@ -139,6 +139,25 @@ test('HOLD: every hold mission takes its seconds at each place, and holding is s
   w.dispose();
 });
 
+test('HOLD: a pump house hold starts from a step off, keeps counting while you dodge, and the Seal sends packs at it', () => {
+  const w = world({ seed: 42, withSeal: true }), C = w.contracts, m = S.contractStep('meters'), p = go(w, m), [a, b] = C.spots.pumps;
+  assert.ok(m.t >= 15, `the water table is a long hold (${m.t} s)`);
+  const ids = new Set(w.sentries.map(s => s.id));
+  run(w, 1, () => { holdFire(w); put(p, a, 90, 0); });
+  assert.ok(p.cprog > 0.8, 'standing 90 off the pump house starts the hold');
+  run(w, 2, () => { holdFire(w); put(p, a, 0, 140); });
+  assert.ok(p.cprog > 2.5, 'drifting out to 140 while dodging keeps it counting');
+  const was = p.cprog; run(w, 1, () => { holdFire(w); put(p, a, 400, 0); });
+  assert.ok(p.cprog > 0 && p.cprog < was, `stepping right off drains it, slowly (${was.toFixed(1)} -> ${p.cprog.toFixed(1)})`);
+  run(w, m.t, () => { holdFire(w); put(p, a, 40, 0); });
+  assert.ok(p.cn === 1, 'the first pump house is held');
+  assert.ok(w.sentries.some(s => !ids.has(s.id) && s.raid === a), 'the Seal sent a pack at the pump house');
+  assert.ok(p.cheld.has(a) && Number.isInteger(a.id) && w.marks.some(x => x.k === 'pump' && x.v === a.id && x.x === a.x), 'the held pump house has an id its mark carries, so the phone can point at the next one');
+  run(w, m.t + 1, () => { holdFire(w); put(p, b, 40, 0); });
+  assert.ok(p.cmet, 'the second pump house finishes it');
+  w.dispose();
+});
+
 test('DELIVER: every deliver mission goes in carried and is left in its seconds, and the load can be lost', () => {
   const w = world({ seed: 43 }), C = w.contracts;
   for (const m of of('deliver')) {

@@ -829,15 +829,18 @@ const STEP_MARK = { ghost: 'ghost', vault: 'vault', pumps: 'pump', sheds: 'shed'
 function contractMarks(st, self, map = false) {
   const j = launchedJob && launchedJob.contract && !jobDone ? launchedJob : null, k = j && STEP_MARK[j.at];
   const mine = j && j.goal === 'fetch' && self.cargo && self.cargo.split(',').includes(j.cargo);   // (got it: now the lift)
-  const out = [], near = [];
+  const hold = j && j.goal === 'hold', out = [], near = [];
   for (const m of st.marks) {
     if (m.k === 'cargo') { if (m.v !== me && (map || Math.hypot(m.x - self.x, m.y - self.y) < 2600)) out.push(m); continue; }
     if (map && (m.k === 'hauler' || m.k === 'ward' || (m.k === 'relay' && m.on))) { out.push(m); continue; }
-    if (k && !mine && m.k === k) near.push(m);
+    if (k && !mine && m.k === k && !(hold && heldMark(self, m))) near.push(m);
   }
   near.sort((a, b) => Math.hypot(a.x - self.x, a.y - self.y) - Math.hypot(b.x - self.x, b.y - self.y));
-  return [...out, ...(k === 'relay' ? near : near.slice(0, 1))];
+  return [...out, ...(k === 'relay' || hold ? near : near.slice(0, 1))];   // (a hold: every place of its kind you still need)
 }
+// a place your hold step has already counted (state ch: a bit per place id)
+const heldMark = (self, m) => !!(launchedJob && launchedJob.goal === 'hold' && STEP_MARK[launchedJob.at] === m.k && ((self.ch || 0) >> m.v) & 1);
+const HOLD_R = 100;   // how near a hold has to stand to start (contracts.js CT.HOLD_R)
 const markCol = (m, blink) => (m.k === 'cargo' ? (blink ? '#ffffff' : '#7fe0ff') : m.k === 'hauler' || m.k === 'ward' ? (m.on && blink ? '#ff5a3a' : '#7fc8ff')
   : m.k === 'relay' && m.on ? (blink ? '#ffffff' : '#7fe0ff') : '#bfe8ff');
 // what the ring round your rig is counting (state cp): your contract step's action, or the crate at the east door
@@ -1806,6 +1809,11 @@ class Battle {
           const line = logRemnant(r.id, self.side || side);
           if (line) { showToast(line, '#e8dcb8', null, 6500); sfx('pickup', 0.35, 0.6); }
         }
+      } else if ((m.k === 'pump' || m.k === 'shed') && m.k === wantK) {   // your step's place: a ring to stand in, and whether it's done
+        const done = heldMark(self, m), live = m.on && Math.floor(now / 200) % 2 === 0;
+        c.globalAlpha = done ? 0.25 : 0.45 + 0.2 * Math.sin(now / 220); c.strokeStyle = done ? '#8a8270' : live ? '#ffffff' : '#8ce36a';
+        c.beginPath(); c.arc(X, Y, HOLD_R / U, 0, 6.283); c.stroke(); fillR(c, X - 1, Y - 1, 3, 3, c.strokeStyle); c.globalAlpha = 1;
+        tag([X, Y - 14, done ? `${m.n}: DONE` : m.on ? `${m.n}: HELD` : m.n, done ? '#8a8270' : '#8ce36a']);
       } else if ((m.k === 'pump' || m.k === 'shed' || m.k === 'vault') && dme < 450) tag([X, Y - 14, m.n, m.k === 'vault' ? '#bfe8ff' : '#8ce36a']);
       else if (m.k === 'cargo' && m.v !== me) tag([X, Y - 30, `CARRYING ${m.n}`, '#7fe0ff']);
     }
