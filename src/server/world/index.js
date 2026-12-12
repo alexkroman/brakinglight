@@ -17,6 +17,7 @@ import { plan, roles, goalOf } from './squad.js';
 import { makeDirector } from './director.js';
 import { makeNavAreas, filterFor } from './navareas.js';
 import { makeContracts } from './contracts.js';
+import { Rig, Sentry } from './units.js';
 
 const { TICK, STEP: DT, EXTRACT, PAD_R, POCKET, SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS, PERKS, seeded, clamp } = S;
 const {
@@ -26,45 +27,6 @@ const {
 } = T;
 
 const HZ = Math.round(1 / DT);   // steps a second
-
-// every field a rig (a person or a bot) or a sentry ever gets, declared up front: each comes to life as a copy of its
-// shape, so they all share one hidden class. (Grown a field at a time, a rig went over V8's limit into a hash-table
-// object, and the sentries, growing theirs in whatever order their fights went, ended up with a class each: every
-// read of x or hp was then a slow lookup.) A field missed here still works, it only costs a little.
-// (test/shapes.test.js plays a while and fails on a field that isn't here)
-const shape = keys => Object.fromEntries(keys.replace(/\/\/.*$/gm, '').trim().split(/\s+/).map(k => [k, undefined]));
-export const RIG_SHAPE = shape(`
-  // body, aim and the crowd
-  id name bot color state endT launch x y dx dy lx ly sdx sdy aim aimA aimT face lock trig pull col _i want filter
-  navGoal avoid corner cornerFor
-  // loadout, and the stats cached off it
-  kit modPick build side tiers plate bench perks rigMods rigModFx carry carryTiers job jobDone jobPaid _wKey _wFp
-  _w _msFp _msKey _ms _gun magOf ammo reloadT shotT cool acq recoilN fired stimT stimCd holding
-  // fighting
-  hp ar tgt foe hurtT hitT lastHurtBy hitBy killer killerId kills rival
-  // the run: loot, the bag, the bank, the log
-  relics mats salvage cores ext banked bankedCores bankedRelics bankedMats bounty sentriesDowned wardensDowned
-  offer crateT cargo cWard log day
-  // contracts (contracts.js)
-  cmet cprog cheld cp cn cT cpd cpc cStart cFor cHead cRun
-  // a bot's mind (people have these too, unused)
-  strafe think backAt head likes modLikes style born calm calmAt calmBy calmProg greed life react steerI drift mem
-  actT pad hot fleeTo seen hold cover camp roam ahead st goal goalT path navProg pathGoal pathT progT best act
-  glanceA glanceT ownPathT vis chase streak flipT ignore fled shun shunT holdAt`);
-export const SENTRY_SHAPE = shape(`
-  // body, movement and the crowd
-  id sentry elite kind name bot state x y lx ly mx my dx dy aim col want avoid corner crowdT navGoal navProg path
-  pathGoal pathT progT best goal goalT ownPathT dropped
-  // its post and its rounds
-  home post pack round waitT lookA strafe strafeT flank patT patN awake think until
-  // fighting
-  hp hpMax ar kit W cool acq tgt alert seen spotted lift hurtT hitT lastHurtBy kills bounty deadT magOf ammo
-  reloadT shotT fired recoilN raid act
-  // squads (squad.js)
-  role squad rallyT called
-  // each kind's moves: charges, lobs, flares, pounces, bursts
-  chargeT chargeS lobT lobAt salvo turn flareHurt flareT pounceT burstN bursts lungeN lungeX lungeY shiftT slamT
-  holdT phase`);
 
 // a pool of ids (players 1-59999, sentries 60000-65535): the phones key drones by id, so ids are reused only once freed
 function idPool(lo, hi) {
@@ -306,11 +268,9 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // join: the person's opening messages ([type, data] pairs, already checked)
   function addPlayer(name, bot, join = []) {
     const id = ids.take(); if (!id) return null;
-    const p = { ...RIG_SHAPE, id, name, bot, color: pick(COLORS), kills: 0,
-      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER, mods: [] }, modPick: null, build: bot ? pick(PAID) : 'scavenger', side: bot && random() < 0.5 ? 'visitor' : 'human', state: 'spec', endT: -1e9, aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9, hitT: -9,
-      relics: [], mats: [], salvage: 0 };
-    if (bot && LORE_SIDES[name]) p.side = LORE_SIDES[name];   // Kade and Juno fly as humans, Ixil, Thessa and Hesh as Visitors
-    if (bot) Object.assign(p, { strafe: 1, think: 0, backAt: time + rand(0, 3), head: true, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])), modLikes: Object.fromEntries(S.MOD_IDS.map(k => [k, rand(0, 1.0)])) });
+    const color = pick(COLORS), build = bot ? pick(PAID) : 'scavenger', side = bot && random() < 0.5 ? 'visitor' : 'human';   // (drawn in this order: a seed replays)
+    const brain = bot ? { backAt: time + rand(0, 3), likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])), modLikes: Object.fromEntries(S.MOD_IDS.map(k => [k, rand(0, 1.0)])) } : null;
+    const p = new Rig(id, name, bot, color, { ...STARTER, mods: [] }, build, (bot && LORE_SIDES[name]) || side, brain);   // (Kade and Juno fly as humans, Ixil, Thessa and Hesh as Visitors)
     players[p.id] = p;
     for (const [type, d] of join) input(p, type, d);
     return p;
@@ -836,9 +796,8 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const cfg = elite ? WARDEN : KINDS[kind], lim = half * 0.8;
     const at = atSpot || (post ? roomAt(post, elite) : freeSpot(rand(-lim, lim), rand(-lim, lim), 20));
     const name = elite ? S.WARDEN_NAMES[(seed + wardens) % S.WARDEN_NAMES.length] : 'A SENTRY';
-    const t = { ...SENTRY_SHAPE, id, sentry: true, elite, kind: elite ? 'watcher' : kind, flank: random() < 0.5 ? 1 : -1, chargeT: 0, lobT: 0, rallyT: -9, bot: true, name, state: 'in', x: at.x, y: at.y, lx: at.x, ly: at.y, home: { x: at.x, y: at.y }, post,
-      hp: cfg.hp, hpMax: cfg.hp, ar: 0, kit: { weapon: '', armor: '', gadget: '' }, W: cfg.W, aim: random() * 6.28, cool: 0, acq: 0, tgt: null, alert: null, goal: null, goalT: 0,
-      path: null, think: 0, strafe: 1, hurtT: -9, hitT: -9, lastHurtBy: null, kills: 0, bounty: 0, dx: 0, dy: 0, deadT: 0, awake: false };
+    const flank = random() < 0.5 ? 1 : -1, aim = random() * 6.28;   // (drawn in this order: a seed replays)
+    const t = new Sentry(id, elite, elite ? 'watcher' : kind, name, at, post, cfg, flank, aim);
     if (phys) t.col = S.addDrone(phys, t.x, t.y, t);
     return t;
   }

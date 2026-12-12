@@ -1,13 +1,14 @@
-// Every field a rig or a sentry gets is declared in RIG_SHAPE / SENTRY_SHAPE (world/index.js), so they all share one
-// hidden class in V8. A field added somewhere without being declared there still works, but slowly: this plays a
-// bot world and a crowd of people a few minutes and names any such field
+// Every field a rig or a sentry gets is set in its constructor (world/units.js), so they all share one hidden class
+// in V8. A field first set anywhere else still works, but slowly: this plays a bot world and a crowd of people a few
+// minutes and names any such field
 import { test } from 'node:test';
 import assert from 'node:assert';
 import * as G from '../src/server/world/index.js';
+import { Rig, Sentry } from '../src/server/world/units.js';
 
-test('rigs and sentries get no field that RIG_SHAPE / SENTRY_SHAPE leave out', async () => {
+test('rigs and sentries get no field that their constructors leave out', async () => {
   await G.init();
-  const rig = new Set(Object.keys(G.RIG_SHAPE)), sentry = new Set(Object.keys(G.SENTRY_SHAPE)), extra = { rig: new Set(), sentry: new Set() };
+  const rig = new Set(Object.keys(new Rig(1, '', false, '', {}, '', '', null))), sentry = new Set(Object.keys(new Sentry(60000, false, 'watcher', '', { x: 0, y: 0 }, null, {}, 1, 0))), extra = { rig: new Set(), sentry: new Set() };
   const look = g => {
     for (const p of Object.values(g.players)) for (const k in p) if (!rig.has(k)) extra.rig.add(k);
     for (const t of g.sentries) for (const k in t) if (!sentry.has(k)) extra.sentry.add(k);
@@ -26,6 +27,6 @@ test('rigs and sentries get no field that RIG_SHAPE / SENTRY_SHAPE leave out', a
     }
     g.dispose();
   }
-  assert.deepStrictEqual([...extra.rig], [], `add these to RIG_SHAPE in world/index.js: ${[...extra.rig].join(' ')}`);
-  assert.deepStrictEqual([...extra.sentry], [], `add these to SENTRY_SHAPE in world/index.js: ${[...extra.sentry].join(' ')}`);
+  assert.deepStrictEqual([...extra.rig], [], `set these in Rig's constructor (world/units.js): ${[...extra.rig].join(' ')}`);
+  assert.deepStrictEqual([...extra.sentry], [], `set these in Sentry's constructor (world/units.js): ${[...extra.sentry].join(' ')}`);
 });
