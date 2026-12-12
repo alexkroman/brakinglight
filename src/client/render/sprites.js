@@ -1,47 +1,115 @@
-// Palette-baked 8-bit sprites for rigs, Seal sentries, Wardens, crates, vaults, and loot items.
+// Hand-drawn 16-bit sprites (art.js) for rigs, Seal sentries, Wardens, crates, vaults, and loot items.
 import * as S from '../../shared/sim.js';
 import { hex } from './font.js';
+import { ART } from './art.js';
 
 const { GEAR } = S;
 const cache = {};
 
-export function sprite(key, rows, pal, flip) {
+// 16-bit resolution: every sprite is drawn by hand at HI times the art grid (art.js: a pixel half the size), and drawn
+// in the world at its art size (c.w by c.h art px). The lighting follows Dead Cells' look (Motion Twin rendered their
+// characters small, toon-shaded, with no anti-aliasing, lit by normal maps; a saturated palette, warm light on the
+// figures, cold shadow in the world): flat tone bands, no dithering, a warm key light from the upper left (each
+// palette's ramp, and a lit top edge), a cool rim light down the back edge (fx.rim), and glowing parts (fx.glow: their
+// palette letters) that spill light onto the armour round them and haze the air
+export const HI = 2;
+const RIM = '#e8f0ff';   // (a pale sky light: cool, but not so blue it fights the earth)
+const rgb = h => { const n = hex(h); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+function light(g, rows, pal, fx, dir) {
+  const W = rows[0].length, H = rows.length, img = g.getImageData(0, 0, W, H), d = img.data, src = new Uint8ClampedArray(d);
+  const glow = fx.glow || '', at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? '.' : rows[y][x]);
+  const solid = ch => ch !== '.' && !!pal[ch], edge = ch => ch === 'k' || !solid(ch), body = ch => solid(ch) && ch !== 'k' && !glow.includes(ch);
+  const tint = (i, [r, gg, b], t, a) => {
+    if (src[i + 3]) { d[i] += (r - d[i]) * t; d[i + 1] += (gg - d[i + 1]) * t; d[i + 2] += (b - d[i + 2]) * t; }
+    else if (a > d[i + 3]) { d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = a; }
+  };
+  const key = rgb('#fff0c8');
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const ch = at(x, y); if (!body(ch)) continue;
+    if (edge(at(x, y - 1))) tint((y * W + x) * 4, key, 0.35, 0);                                   // the lit top edge
+    if (fx.rim && edge(at(x + dir, y))) tint((y * W + x) * 4, rgb(fx.rim), 0.3, 0);                // the rim, one fine pixel
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {   // the glow's spill: onto the armor, and a haze in the air
+    const ch = at(x, y); if (!glow.includes(ch) || !solid(ch)) continue;
+    const c = rgb(pal[ch]);
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const X = x + dx, Y = y + dy, n = at(X, Y), far = Math.max(Math.abs(dx), Math.abs(dy));
+      if (far && !glow.includes(n) && X >= 0 && Y >= 0 && X < W && Y < H) tint((Y * W + X) * 4, c, (n === 'k' ? 0.4 : 0.22) / far, far > 1 ? 40 : 80);
+    }
+  }
+  // no black outlines (Dead Cells shapes its figures by value, not ink): each outline pixel takes the colour it
+  // borders, sunk deep into umber, so a red pauldron is edged in dark wine and a teal shell in deep slate
+  const sink = rgb('#1a120c');
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (at(x, y) !== 'k') continue;
+    let n = -1;
+    for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) { const ch = at(x + dx, y + dy); if (solid(ch) && ch !== 'k') { n = ((y + dy) * W + x + dx) * 4; break; } }
+    const i = (y * W + x) * 4;
+    if (n < 0) { d[i] = sink[0]; d[i + 1] = sink[1]; d[i + 2] = sink[2]; continue; }
+    for (let k = 0; k < 3; k++) d[i + k] = src[n + k] * 0.3 + sink[k] * 0.7;
+  }
+  if (fx.halo) {   // an enemy's glow (Dead Cells marks its enemies so): a faint ring of its danger colour round the outline
+    const c = rgb(fx.halo);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (solid(at(x, y))) continue;
+      if (at(x - 1, y) === 'k' || at(x + 1, y) === 'k' || at(x, y - 1) === 'k' || at(x, y + 1) === 'k') tint((y * W + x) * 4, c, 1, 110);
+    }
+  }
+  g.putImageData(img, 0, 0);
+}
+
+export function sprite(key, rows, pal, flip, fx) {
   const id = key + (flip ? '<' : '>');
   if (cache[id]) return cache[id];
   if (typeof pal === 'function') pal = pal();
-  const c = document.createElement('canvas'); c.width = rows[0].length; c.height = rows.length;
-  const g = c.getContext('2d');
-  rows.forEach((r, y) => [...(flip ? [...r].reverse().join('') : r)].forEach((ch, x) => {
-    if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); }
-  }));
+  if (flip) rows = rows.map(r => [...r].reverse().join(''));
+  const c = document.createElement('canvas'); c.width = rows[0].length; c.height = rows.length; c.w = c.width / HI; c.h = c.height / HI;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  rows.forEach((r, y) => [...r].forEach((ch, x) => { if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); } }));
+  if (fx) light(g, rows, pal, fx, flip ? -1 : 1);
+  if (fx && fx.bloom) overgrow(g, c.width, c.height, fx.bloom, key);
   c.key = id;
   return (cache[id] = c);
+}
+
+// the city growing over what's left in it (LORE.md): pale flowers along a thing's top edges, and a fine or two from the
+// kerb machines stuck to its side. n: how much; seeded by the sprite's key, so each kind is always overgrown the same
+function overgrow(g, W, H, n, key) {
+  let sd = [...key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7);
+  const r = () => ((sd = (Math.imul(sd, 1103515245) + 12345) | 0) >>> 8) / 16777216;
+  const a = g.getImageData(0, 0, W, H).data, on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && a[(y * W + x) * 4 + 3] > 0;
+  const tops = [];
+  for (let y = 2; y < H; y++) for (let x = 0; x < W; x++) if (on(x, y) && !on(x, y - 1) && !on(x, y - 2)) tops.push([x, y]);
+  for (let i = 0; i < n * 3 && tops.length; i++) {
+    const [x, y] = tops[Math.floor(r() * tops.length)];
+    g.fillStyle = '#4e6a30'; g.fillRect(x, y - 1, 1, 1); g.fillStyle = ['#f4f0e8', '#e0dcf4', '#fff8d8'][i % 3]; g.fillRect(x, y - 2, 1, 1);
+    if (r() < 0.4) { g.fillStyle = '#6a8a40'; g.fillRect(x + 1, y - 1, 1, 1); }
+  }
+  for (let i = 0; i < n; i++) {   // a fine stuck on
+    for (let t = 0; t < 20; t++) {
+      const x = 2 + Math.floor(r() * (W - 5)), y = Math.floor(H * 0.35 + r() * H * 0.45);
+      if (!(on(x, y) && on(x + 2, y) && on(x, y + 3) && on(x + 2, y + 3))) continue;
+      g.fillStyle = '#e8e0cc'; g.fillRect(x, y, 3, 4); g.fillStyle = '#9a2a1a'; g.fillRect(x, y + 1, 3, 1); g.fillStyle = '#8a8070'; g.fillRect(x, y + 3, 2, 1);
+      break;
+    }
+  }
 }
 
 const mix = (h1, h2, t) => {
   const a = hex(h1), b = hex(h2), f = s => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t);
   return '#' + ((f(16) << 16) | (f(8) << 8) | f(0)).toString(16).padStart(6, '0');
 };
+const INK = '#14100c';                                   // every outline: a warm umber-black
+const deep = (c, t) => mix(c, '#2a1c14', t), warm = (c, t) => mix(c, '#fff0c8', t);   // hue-shifted ramps: shadows go umber, lights go cream
 const white = rows => Object.fromEntries([...new Set(rows.join(''))].filter(c => c !== '.').map(c => [c, '#fff']));
 
-const RAIDER = ['....kkk....', '...kaaak...', '..kaAeeek..', '...kAAAk...', '..kkkakkk..', 'kssaaaaassk', 'ksAaacaaAsk', '.kkAaaaAkk.', '...kAsAk...'];
-const RLEGS = [
-  ['..kaakaak..', '..kAk.kAk..', '..kak.kak..', '..kAk.kAk..', '..kkk.kkk..'],
-  ['..kaakaak..', '..kAk.kAk..', '.kak...kak.', '.kAk...kAk.', 'kkk.....kkk'],
-  ['..kaakaak..', '..kAk.kAk..', '..kak.kkk..', '..kAk......', '..kkk......'],
-  ['..kaakaak..', '..kAk.kAk..', '.kak...kak.', '.kAk...kAk.', 'kkk.....kkk'],
-  ['..kaakaak..', '..kAk.kAk..', '..kkk.kak..', '......kAk..', '......kkk..'],
-];
-const VISITOR = ['...kkkkk...', '..kAaaaAk..', '.kAaeeeaAk.', '.kaeEEEeak.', '.kAaeeeaAk.', '..kAaaaAk..', '.kskkkkksk.', 'ksAk.c.kAsk', 'k.sk...ks.k'];
-const VTAIL = ['...kAsAk...', '....kak....', '....kAk....', '.....k.....', '....k.k....'];
-const shift = (r, n) => (n > 0 ? '.'.repeat(n) + r.slice(0, r.length - n) : n < 0 ? r.slice(-n) + '.'.repeat(-n) : r);
-const VSWAY = [[0, 0, 0, 0, 0], [0, 0, 1, 1, 2], [0, 0, 0, 0, 0], [0, 0, -1, -1, -2], [0, 0, 0, 0, 0]];
-const backOf = rows => rows.map(r => r.replace(/[eE]/g, 'A').replace(/c/g, 'a'));
+// the rigs (tools/art: rig.py, visitor.py), five frames each, from the front and from behind (walking away).
+// The human: a leftover war frame in faded khaki (h a A D), its team's colour on the pauldrons and the pennant (u t s S),
+// the visor's glow (e E W), the link core (c C), and the brake lamp on its pack (R, r its hot centre), patched and
+// stencilled (n) and chipped to rust (x). The Visitor: a colony worker in pale ship ceramic, veined and finned in its
+// team's light, one great eye
 const RROWS = {};
-for (const visitor of [false, true]) for (const back of [false, true]) for (let f = 0; f < 5; f++) {
-  const rows = visitor ? [...VISITOR, ...VTAIL.map((r, i) => shift(r, VSWAY[f][i]))] : [...RAIDER, ...RLEGS[f]];
-  RROWS[(visitor ? 'v' : '') + (back ? 'b' : '') + f] = back ? backOf(rows) : rows;
-}
+for (let f = 0; f < 5; f++) { RROWS[f] = ART['RIG' + f]; RROWS['b' + f] = ART['RIGB' + f]; RROWS['v' + f] = ART['VIS' + f]; RROWS['vb' + f] = ART['VISB' + f]; }
 
 export const SHAKE = { pistol: 2, rifle: 1.5, scatter: 4, rail: 5, smg: 1, bouncer: 2, frag: 6, nailer: 3, seal_carbine: 3 };
 export const SND = { seal_carbine: 'seal' };
@@ -53,100 +121,91 @@ export function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
   return sprite('r' + v + color + frame + (auto ? 'a' : ''), rows, () => {
     const glow = auto ? '#ff3a2a' : mix(color, '#ffffff', 0.3);
     return visitor
-      ? { k: '#0d0b09', a: '#3e5058', A: '#25323a', s: color, e: glow, E: '#ffffff', c: glow }
-      : { k: '#0d0b09', a: '#c4c7cd', A: '#767b84', s: color, e: glow, c: glow };
-  }, flip);
+      ? { k: '#120e10', h: '#fff4e0', a: '#d8ccb4', A: '#9a8e78', D: '#5a5044', m: '#2a2422',
+        u: warm(color, 0.6), t: color, s: deep(color, 0.35), S: deep(color, 0.6), e: deep(color, 0.4), E: warm(color, 0.5), W: '#ffffff' }
+      : { k: INK, h: '#f0e6c8', a: '#b8ae8a', A: '#7e7658', D: '#4a4434', m: '#2a2620', n: '#e8e0c8', x: '#9a5a30',
+        u: warm(color, 0.6), t: warm(color, 0.3), s: color, S: deep(color, 0.5),
+        e: deep(color, 0.75), E: warm(glow, 0.2), W: warm(glow, 0.8), c: auto ? glow : '#ffb030', C: '#fff0b0', R: '#ff2a1a', r: '#ffd8b8' };   // (the core amber: the lamp is the one red light)
+  }, flip, { glow: visitor ? 'EWu' : 'WCRr', rim: RIM });   // (a visor spills no light: it would wash the helmet)
 }
 
 // the Seal's kinds, each its own shape so you know what you're up against: a watcher (the sentry), a low hound, a tall
-// lancer with its long barrel, a squat mortar with its tube
-const SENTRY_ROWS = {
-  watcher: ['..kkkkk..', '.kyykyyk.', 'kyyLELyyk', 'kkkLELkkk', 'kbbbbbbbk', '.kbkbkbk.', '..k...k..'],
-  hound: ['.kkkkkkk.', 'kyyLELyyk', 'kbbbbbbbk', 'k.k...k.k'],
-  lancer: ['...kkk...', '..kyyyk..', '..kLELk..', '..kLELk..', '..kbbbk..', '.kkbbbkk.', '.kbbybbk.', '..k...k..', '..k...k..'],
-  mortar: ['....kk.....', '...kyyk....', '...kyyk....', '.kkkkkkkkk.', 'kyyyLELyyyk', 'kbbbLELbbbk', 'kbbbbbbbbbk', '.kbk...kbk.'],
-};
+// lancer with its long barrel, a squat mortar with its tube. Each is shaded in its own hazard paint (h highlight,
+// y paint, Y mid, b the dark underside), banded in hazard stripes, its lens (L housing, E glow, W catchlight) lit
+const SENTRY_ROWS = { watcher: ART.watcher, hound: ART.hound, lancer: ART.lancer, mortar: ART.mortar };
 const SENTRY_TINT = { watcher: ['#e8b830', '#3a3530'], hound: ['#d86a2a', '#3a2820'], lancer: ['#c8d0dc', '#2c3038'], mortar: ['#8a9a4a', '#33361f'] };
-export const sentrySpr = (on, hurt, kind = 'watcher') => sprite(
-  'sentry' + kind + (hurt ? 'h' : on ? 'o' : 'i'),
-  SENTRY_ROWS[kind] || SENTRY_ROWS.watcher,
-  hurt ? { k: '#ffffff', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
-    : { k: '#0d0b09', y: (SENTRY_TINT[kind] || SENTRY_TINT.watcher)[0], b: (SENTRY_TINT[kind] || SENTRY_TINT.watcher)[1], L: '#5a1a10', E: on ? '#ff3a2a' : '#ff9f1c' },
-);
+const lit = (ch, on) => ch === 'E' ? (on ? '#ff3a2a' : '#ff9f1c') : ch === 'W' ? (on ? '#ffd0c0' : '#fff0c0') : ch === 'L' ? '#5a1a10' : null;
+const paint = (y, b, on) => ({ k: INK, h: warm(y, 0.5), y, Y: deep(mix(y, b, 0.25), 0.3), b: deep(b, 0.35), m: '#2a2620', a: '#8a8070', A: '#5a5448', L: lit('L'), E: lit('E', on), W: lit('W', on) });
+const SEAL_FX = on => ({ glow: 'EW', rim: RIM, halo: on ? '#ff3a2a' : '#ffa020' });
+export const sentrySpr = (on, hurt, kind = 'watcher') => {
+  const rows = SENTRY_ROWS[kind] || SENTRY_ROWS.watcher, [y, b] = SENTRY_TINT[kind] || SENTRY_TINT.watcher;
+  return sprite('sentry' + kind + (hurt ? 'h' : on ? 'o' : 'i'), rows, () => (hurt ? white(rows) : paint(y, b, on)), false, hurt ? null : SEAL_FX(on));
+};
 
-const WARDEN_ROWS = ['...kkkkkkk...', '.kkyykkkyykk.', 'kyybbLLLbbbyk', 'kykLLEEELkykk', 'kkybbLLLbbkyk', 'kkbbbbbbbbbkk', '.kbykbbbkbyk.', '.kk.kbbbk.kk.', '....k...k....'];
-export const wardenSpr = (on, hurt) => sprite(
-  'warden' + (hurt ? 'h' : on ? 'o' : 'i'),
-  WARDEN_ROWS,
-  hurt ? { k: '#ffffff', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
-    : { k: '#0d0b09', y: '#ffbf3f', b: '#2c2824', L: '#6a120a', E: on ? '#ff2a1a' : '#ff7a2a' },
-);
+const WARDEN_ROWS = ART.WARDEN;
+export const wardenSpr = (on, hurt) => sprite('warden' + (hurt ? 'h' : on ? 'o' : 'i'), WARDEN_ROWS,
+  () => (hurt ? white(WARDEN_ROWS) : { ...paint('#ffbf3f', '#2c2824', on), L: '#6a120a', E: on ? '#ff2a1a' : '#ff7a2a' }), false, hurt ? null : SEAL_FX(on));
 
-const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
-const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
-export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: '#141008', G: '#6e7a44', g: '#56603a', y: '#e8b830', d: '#1e1a12' });
-export const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: '#0a0e14', G: '#6a86a8', g: '#46607e', y: '#bfe8ff', d: '#121a24' });
+// a bevelled crate: lit lid, stencilled label, slats in shadow; open, its dark inside shows under the rim
+const CRATE = ART.CRATE, CRATE_OPEN = ART.CRATE_OPEN;
+export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#b0b46a', G: '#6e7a44', g: '#4c5a40', D: '#2a3038', y: '#ffc840', d: '#140f0a', m: '#2a2620' }, false, { glow: 'y', rim: RIM, bloom: 3 });
+export const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#d0e8ff', G: '#6a86a8', g: '#3e5478', D: '#24284e', y: '#bfe8ff', d: '#0c0e24', m: '#1a1e2a' }, false, { glow: 'y', rim: RIM });
 
+const GEAR_ROWS = { human: ['gw_h', 'ga_h', 'gg_h'], visitor: ['gw_v', 'ga_v', 'gg_v'], seal: ['gw_s', 'ga_s', 'gg_s'] };
 export const ITEMS = {
-  r: () => sprite('relic', ['..w..', '.wbw.', 'wbBbw', '.wbw.', '..w..'], { w: '#f0f4ff', b: '#7fc8ff', B: '#ffffff' }),
-  s: () => sprite('salv', ['.kkk.', 'kyoyk', 'koyok', 'kyoyk', '.kkk.'], { k: '#141008', y: '#e8b830', o: '#a8641e' }),
-  c: () => sprite('core', ['.kkk.', 'kcyck', 'kyWyk', 'kcyck', '.kkk.'], { k: '#0a141c', c: '#3ddbd9', y: '#ffd23f', W: '#ffffff' }),
+  r: () => sprite('relic', ART.relic, { k: INK, W: '#ffffff', w: '#cfe8ff', b: '#7fc8ff', B: '#3a6ac8' }, false, { glow: 'W' }),
+  s: () => sprite('salv', ART.salv, { k: INK, h: '#fff0a0', y: '#e8b830', o: '#b8641e', O: '#5a2a28' }, false, { rim: RIM }),
+  c: () => sprite('core', ART.core, { k: INK, m: '#26244a', c: '#3ddbd9', C: '#9ff8f4', d: '#1e5a80', W: '#ffffff' }, false, { glow: 'WC' }),
   m: key => {
-    const m = S.MATERIALS[key] || { color: '#ffae42' }, c = m.color, d = mix(c, '#000000', 0.45);
-    return sprite('mat' + key, ['.kkkkk.', 'kdcCcdk', 'kcCCCck', 'kdcCcdk', '.kkkkk.'], { k: '#0d0b09', c, d, C: '#fff3cf' });
+    const c = (S.MATERIALS[key] || { color: '#ffae42' }).color;
+    return sprite('mat' + key, ART.mat, { k: INK, h: warm(c, 0.6), C: warm(c, 0.35), c, d: deep(c, 0.45) }, false, { rim: RIM });
   },
   d: key => {
-    const m = S.MODS[key] || { color: '#7ff0c8' }, c = m.color, d = mix(c, '#000000', 0.45);
-    return sprite('mod' + key, ['.kkkkk.', 'kssCssk', 'kdcCcdk', 'kssCssk', '.kkkkk.'], { k: '#0d0b09', s: '#767b84', d, c, C: '#ffffff' });
+    const c = (S.MODS[key] || { color: '#7ff0c8' }).color;
+    return sprite('mod' + key, ART.mod, { k: INK, h: '#cfc6bc', s: '#868aa4', S: '#454668', c, C: warm(c, 0.6) }, false, { glow: 'C' });
   },
   g: key => {
-    const g = GEAR[key] || { slot: 'weapon', color: '#cccccc' }, c = g.color, d = mix(c, '#000000', 0.45);
-    if (g.make === 'seal') {
-      if (g.slot === 'weapon') return sprite('gw' + key, ['kkkkkkkk', 'kykccckk', 'kkcCCck.', '..kkk...'], { k: '#0d0b09', y: '#e8b830', c, C: '#fff3cf' });
-      if (g.slot === 'armor') return sprite('ga' + key, ['kkkkkkk', 'kycCcyk', 'kccCcck', '.kycyk.', '..kkk..'], { k: '#0d0b09', y: '#e8b830', c, C: '#fff3cf' });
-      return sprite('gg' + key, ['.kkkkk.', 'kycCcyk', 'kcCCCck', '.kdddk.', '..kkk..'], { k: '#0d0b09', y: '#e8b830', c, C: '#fff3cf', d });
-    }
-    if (g.make === 'visitor') {
-      if (g.slot === 'weapon') return sprite('gw' + key, ['.kkkkk..', 'kddcCck.', '.kkdckkk', '...kk...'], { k: '#0d0b09', d, c, C: '#ffffff' });
-      if (g.slot === 'armor') return sprite('ga' + key, ['.kkkkk.', 'kdcCcdk', 'kcdcdck', '.kcdck.', '..kkk..'], { k: '#0d0b09', c, C: '#ffffff', d });
-      return sprite('gg' + key, ['.kkk.', 'kcCck', 'kcdck', '.kdk.', '..k..'], { k: '#0d0b09', c, C: '#ffffff', d });
-    }
-    if (g.slot === 'weapon') return sprite('gw' + key, ['kkkkkkk.', 'kggggggk', 'kkcgkkk.', '..kk....'], { k: '#0d0b09', g: '#4a4744', c });
-    if (g.slot === 'armor') return sprite('ga' + key, ['kkkkkkk', 'kdcccdk', 'kdcccdk', '.kdcdk.', '..kdk..'], { k: '#0d0b09', c, d });
-    return sprite('gg' + key, ['..k..', '.kkk.', 'kcCck', 'kdddk', '.kkk.'], { k: '#0d0b09', c, C: '#ffffff', d });
+    const g = GEAR[key] || { slot: 'weapon', color: '#cccccc' }, c = g.color, make = g.make === 'seal' || g.make === 'visitor' ? g.make : 'human';
+    const art = ART[GEAR_ROWS[make][g.slot === 'weapon' ? 0 : g.slot === 'armor' ? 1 : 2]];
+    const pal = { k: INK, c, C: warm(c, 0.55), d: deep(c, 0.45), h: make === 'human' && g.slot === 'weapon' ? '#a8a4b4' : warm(c, 0.35), g: '#5e5a70', G: '#34304e', y: '#e8b830', W: warm(c, 0.75) };
+    return sprite('g' + g.slot[0] + key, art, pal, false, { rim: RIM });
   },
   q: key => {   // contract cargo (a recorder, a manifest, an impeller...): a strapped bundle in its own colour
-    const c = (S.CARGO[key] || {}).color || '#f0e0b0', d = mix(c, '#000000', 0.45);
-    return sprite('q' + key, ['.kkkkk.', 'kcykycK', 'kdcycdk', 'kcykyck', '.kkkkk.'], { k: '#0d0b09', K: '#0d0b09', c, d, y: '#e8b830' });
+    const c = (S.CARGO[key] || {}).color || '#f0e0b0';
+    return sprite('q' + key, ART.cargo, { k: INK, c, C: warm(c, 0.5), d: deep(c, 0.45), y: '#e8b830' }, false, { rim: RIM });
   },
 };
 
 // contracts' things in the city (contracts.js marks): the hauler (a water tanker or a copper cart), a relay room's
 // mast, the old frame on its back
-export const haulerSpr = (water, hurt, flip) => sprite('haul' + water + hurt, [
-  '....kkkkkkkkkkkk.',
-  '.kkkTTTTTTTTTTTTk',
-  'kwwkTtttttttttTTk',
-  'kWwkTTTTTTTTTTTTk',
-  'kkkkkkkkkkkkkkkkk',
-  '.kook....kook.ook',
-  '..kk......kk...kk',
-], hurt ? { k: '#fff', w: '#fff', W: '#fff', T: '#fff', t: '#fff', o: '#fff' }
-  : { k: '#0d0b09', w: '#8a8070', W: '#c8bca0', T: water ? '#3a6a8a' : '#a8641e', t: water ? '#7fc8ff' : '#e8a040', o: '#4a4744' }, flip);
-export const relaySpr = on => sprite('relay' + on, ['..k..', '.kak.', '..k..', '.kAk.', '.kAk.', 'kkAkk', 'kAAAk', 'kkkkk'], { k: '#0d0b09', a: on ? '#7fe0ff' : '#5a6a74', A: '#767b84' });
-export const frameSpr = cords => sprite('frame' + Math.min(cords, 3), [
-  '.........kk..',
-  'kkkk....kAAk.',
-  'kaaakkkkkaak.',
-  'kAaaaaaaaaAkk',
-  '.kkAaaaaAkk' + (cords ? 'c' : 'k') + '.',
-  '...kkkkkk' + (cords > 1 ? 'cc' : '..') + '..',
-], { k: '#0d0b09', a: '#767b84', A: '#4a4744', c: '#d8a0ff' });
+export const haulerSpr = (water, hurt, flip) => sprite('haul' + water + hurt, ART.HAUL, () => (hurt ? white(ART.HAUL) : {
+  k: INK, w: '#8a8070', W: '#d8ccb0', T: water ? '#3a6a8a' : '#a8641e', t: water ? '#7fc8ff' : '#e8a040',
+  h: water ? '#c0e8ff' : '#ffd08a', D: water ? '#1e2c5a' : '#5a2a2a', m: '#1e1c34', o: '#5a5870',
+}), flip, hurt ? null : { rim: RIM, bloom: 2 });
+export const relaySpr = on => sprite('relay' + on, ART.relay,
+  { k: INK, a: on ? '#7fe0ff' : '#5a6a74', W: on ? '#ffffff' : '#8a9aa4', h: '#c8c4d0', A: '#767b94', D: '#3a3c5e', m: '#26244a' }, false, { glow: on ? 'W' : '', rim: RIM, bloom: 2 });
+export const frameSpr = cords => sprite('frame' + Math.min(cords, 3), ART.FRAME,
+  { k: INK, h: '#cfc6bc', a: '#8e939c', A: '#4a4a66', m: '#2a2620', 1: cords ? '#d8a0ff' : null, 2: cords > 1 ? '#d8a0ff' : null }, false, { rim: RIM, bloom: 2 });
 // what the city kept (LORE.md): a small thing left in the street, drawn by the kind of district it stands in
 const REMNANT = {
-  plaza: [['.......', '.kk.kk.', 'kaAkaAk', 'kkkkkkk'], { k: '#16120c', a: '#8a6a4a', A: '#b89470' }],                       // a pair of shoes
-  downtown: [['..kkk..', '.k...k.', 'kaaaaak', 'kaAaAak', 'kaaaaak', 'kkkkkkk'], { k: '#14100c', a: '#6a5444', A: '#c8a060' }],   // a suitcase
-  ruins: [['.w.w.', 'wywyw', '.wgw.', '..g..', '.gg.g'], { w: '#dcdccc', y: '#c8d0a0', g: '#7a8a6a' }],                          // pale flowers
-  yard: [['.kkkkk.', 'kaaaaak', 'kAaaaAk', 'kaaaaak', '.kkkkk.'], { k: '#141208', a: '#5e6a3c', A: '#7e8a54' }],                 // a sandbag
+  plaza: ['shoes', { k: INK, h: '#e0c49c', a: '#a07a54', A: '#6a4a3a' }],                        // a pair of shoes
+  downtown: ['suitcase', { k: INK, h: '#c8a87e', a: '#7a5e48', A: '#4a3646', y: '#c8a060' }],      // a suitcase
+  ruins: ['flowers', { w: '#dcdccc', W: '#ffffff', y: '#e8e070', g: '#6a9a4a' }],                   // pale flowers
+  yard: ['sandbag', { k: INK, h: '#b4b47a', a: '#7e8a54', A: '#4a5238' }],                          // a sandbag
 };
-export const remnantSpr = kind => { const [rows, pal] = REMNANT[kind] || REMNANT.downtown; return sprite('remnant' + kind, rows, pal); };
+export const remnantSpr = kind => { const [art, pal] = REMNANT[kind] || REMNANT.downtown; return sprite('remnant' + kind, ART[art], pal, false, { rim: RIM, bloom: kind === 'ruins' ? 0 : 1 }); };
+
+// a pool of light on the ground, in flat bands as toon-lit pixel art is (Dead Cells' glow): drawn additively under a rig or a
+// sentry in its lens's colour. r: its radius in art px
+export function lightPool(col, r) {
+  const id = 'pool' + col + r; if (cache[id]) return cache[id];
+  const R = r * HI, c = document.createElement('canvas'); c.width = c.height = R * 2 + 1; c.w = c.h = (R * 2 + 1) / HI;
+  const g = c.getContext('2d'), [Rr, G, B] = rgb(col);
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+    const d = Math.hypot(x, y * 1.6) / R; if (d >= 1) continue;   // (squashed: it lies flat on the ground)
+    const band = Math.ceil((1 - d) * 3) / 3;   // three flat steps (toon light: hard edges, no dithering)
+    if (band <= 0) continue;
+    g.fillStyle = `rgba(${Rr},${G},${B},${(0.08 + 0.3 * band * band).toFixed(3)})`; g.fillRect(x + R, y + R, 1, 1);
+  }
+  return (cache[id] = c);
+}
