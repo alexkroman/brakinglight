@@ -77,6 +77,12 @@ test('RETRIEVE: every retrieve mission is got and carried out, and what you carr
   assert.ok(!c.cargo.includes(m.cargo), 'a rig on another job leaves it lying');
   run(w, 0.5, () => put(b, fell));
   assert.ok(b.cargo.includes(m.cargo), 'a rig on the same one takes it');
+  // Carrow Savings cracked by someone else first: the rig after its document finds it in the open vault
+  const mv = of('retrieve').find(x => x.at === 'vault'), d = go(w, mv), v = C.spots.vault;
+  v.open = false; w.openCrate(v, c); w.update();
+  assert.ok(v.open && !w.items.some(i => i.k === 'q' && i.v === mv.cargo), 'a rig on another job cracks the vault: nothing of the contract in it yet');
+  run(w, 3, () => put(d, v, 30));
+  assert.ok(d.cargo.includes(mv.cargo), `${mv.id}: at the cracked vault, what it's after is there`);
   w.dispose();
 });
 

@@ -221,6 +221,15 @@ export function makeContracts(ctx) {
       if (items.some(it => it.k === 'q' && it.v === s.cargo && Math.abs(it.x - s.x) < 80 && Math.abs(it.y - s.y) < 80)) continue;
       ctx.addItem(s.x, s.y, 'q', s.cargo); s.t = t;
     }
+    // Carrow Savings already cracked (by anyone): what a rig on a step for it is after was left in it, and is there
+    // when that rig gets to it (else the step waits on the vault refilling, which it won't with a rig standing by)
+    const v = spots.vault;
+    if (v && v.open) for (const p of ctx.field()) {
+      const j = stepOf(p);
+      if (!j || j.goal !== 'fetch' || j.at !== 'vault' || !j.cargo || p.cargo.includes(j.cargo) || dist(p, v) > CT.NEAR * 2 || ctx.blocked(p, v)) continue;
+      if (items.some(it => it.k === 'q' && it.v === j.cargo) || ctx.field().some(o => o.cargo && o.cargo.includes(j.cargo))) continue;
+      ctx.addItem(p.x, p.y, 'q', j.cargo);   // (at its feet: the vault's own front can be against a wall)
+    }
   }
 
   // ---------- each rig's step ----------
@@ -418,7 +427,8 @@ export function makeContracts(ctx) {
         if (j.at === 'ghost') return { x: ghost.x, y: ghost.y, stand: dist(b, ghost) < CT.NEAR * 0.6 };
         const lying = ctx.items().filter(it => it.k === 'q' && it.v === j.cargo).sort((a, c) => dist(b, a) - dist(b, c))[0];
         if (lying) return { x: lying.x, y: lying.y, stand: false };
-        if (j.at === 'vault' && spots.vault && !spots.vault.open) return { x: spots.vault.x, y: spots.vault.y, stand: dist(b, spots.vault) < 18, crate: spots.vault };
+        if (j.at === 'vault' && spots.vault) return spots.vault.open ? { x: spots.vault.x, y: spots.vault.y, stand: dist(b, spots.vault) < CT.NEAR }   // (cracked already: what it's after turns up there)
+          : { x: spots.vault.x, y: spots.vault.y, stand: dist(b, spots.vault) < 18, crate: spots.vault };
         return null;
       }
       if (j.goal === 'hold') { const r = nearest(b, listOf(j.at).filter(s => !b.cheld.has(s))); return r ? { x: r.x, y: r.y, stand: dist(b, r) < CT.NEAR * 0.5 } : null; }
