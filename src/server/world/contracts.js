@@ -19,7 +19,7 @@ export const CT = {
   SCAN_R: 320,          // how near a scan has to be (in sight, too)
   NEAR: 60,             // how near a fetch, hold or leave has to stand
   HOLD: 6,              // seconds a place has to be held (unless the step says t)
-  HOLD_R: 100,          // how near a hold, a delivery (or a guard setting a site running) has to stand to start
+  HOLD_R: S.HOLD_R,     // how near a hold, a delivery (or a guard setting a site running) has to stand to start
   HOLD_KEEP: 150,       // once started, how far it can drift (dodging) and still count
   HOLD_DECAY: 0.5,      // stepped right off: what's done drains at this much a second, not all at once
   HOLD_RAID: { pumps: { wave: [4, 10], pack: [1, 2] } },   // places whose hold the Seal sends packs at: the first pack 4 s in, then one every 10 s
@@ -404,8 +404,8 @@ export function makeContracts(ctx) {
     for (const r of spots.relay) out.push({ k: 'relay', x: r.x, y: r.y, n: 'RELAY ROOM', v: r.id, on: !!r.by });
     out.push({ k: 'wreck', x: spots.wreck.x, y: spots.wreck.y, n: 'THE OLD FRAME', v: spots.wreck.cords, on: false });
     out.push({ k: 'crate', x: spots.crate.x, y: spots.crate.y, n: 'THE CRATE', v: spots.crate.held.length, on: false });
-    for (const s of spots.pumps) out.push({ k: 'pump', x: s.x, y: s.y, n: 'PUMP HOUSE', v: s.id, on: !!s.by });
-    for (const s of spots.sheds) out.push({ k: 'shed', x: s.x, y: s.y, n: 'MOTOR SHED', v: s.id, on: !!s.by });
+    for (const s of spots.pumps) out.push({ k: S.STEP_MARK.pumps, x: s.x, y: s.y, n: 'PUMP HOUSE', v: s.id, on: !!s.by });
+    for (const s of spots.sheds) out.push({ k: S.STEP_MARK.sheds, x: s.x, y: s.y, n: 'MOTOR SHED', v: s.id, on: !!s.by });
     for (const w of wards()) out.push({ k: 'ward', x: w.x, y: w.y, n: w.name, v: Math.max(1, Math.round(100 * w.hp / w.hpMax)), on: t - w.hitT < 2 });
     for (const r of spots.remnants || []) out.push({ k: 'remnant', x: r.x, y: r.y, n: r.id, v: r.i, on: false });
     if (spots.vault) out.push({ k: 'vault', x: spots.vault.x, y: spots.vault.y, n: 'CARROW SAVINGS', v: 0, on: !!spots.vault.open });

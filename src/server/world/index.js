@@ -744,7 +744,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (left >= c.n) {   // the lift's coming: loud, the Seal hears it far off; for a rig just through a fight the Director hushes it to
         c.n++;           // an ordinary noise (only sentries near their own posts hear it, and don't come running as for a lift)
         const hush = on.some(p => director.intensity(p) > DIRECTOR.hush);
-        noise.push(hush ? { x: d.x, y: d.y, t: time, who: on[0] || null } : { x: d.x, y: d.y, t: time, who: on[0] || null, loud: SEAL.call, lift: true });
+        { const n = { x: d.x, y: d.y, t: time, who: on[0] || null }; if (!hush) { n.loud = SEAL.call; n.lift = true; } noise.push(n); }
       }
       for (const p of on) { p.ext = left; p.holding = c; c.held.add(p); c.on.set(p, left); if (p.log) p.log.held += DT; }
       if (c.seal === null && nearSentries(d.x, d.y, SEAL.W.range, q => dist(q, d) < SEAL.W.range)) c.seal = +left.toFixed(1);

@@ -656,10 +656,12 @@ function renderBuilds() {
   renderStash();
 }
 // your callsign: kept on the phone, sent to the room as it changes
-const pilotName = () => { try { return localStorage.rname || 'Raider'; } catch { return 'Raider'; } };
+// (read once, not every frame: setName drops it so the next ask reads what was saved)
+let pilotNameV = null;
+const pilotName = () => (pilotNameV ??= (() => { try { return localStorage.rname || 'Raider'; } catch { return 'Raider'; } })());
 function setName(v) {
   v = String(v || '').trim().slice(0, 12); if (!v) { renderBuilds(); return; }
-  store('rname', v);
+  store('rname', v); pilotNameV = null;
   if (room) room.send('name', { name: v });
   renderBuilds();
 }
@@ -826,11 +828,15 @@ function modColNew(weaponKey, mods, modId) {
 }
 // a short note over the HUD for a few seconds, with an action (UNDO) where there is one
 const HAULER_COST = 100;
+const { STEP_MARK, HOLD_R } = S;
+// the contract step you're on, while it's still to do (else null)
+const stepNow = () => (launchedJob && launchedJob.contract && !jobDone ? launchedJob : null);
+// a fetch step whose cargo is in your bag (cargo: the ids you carry): what's left is the lift
+const gotStepCargo = (j, cargo) => !!(j && j.goal === 'fetch' && cargo.includes(j.cargo));
 // the marks your contract step is about (and, on the map, the city's: cargo on the move, a relay being held, the hauler)
-const STEP_MARK = { ghost: 'ghost', vault: 'vault', pumps: 'pump', sheds: 'shed', relay: 'relay', wreck: 'wreck', crate: 'crate', hauler: 'hauler' };
 function contractMarks(st, self, map = false) {
-  const j = launchedJob && launchedJob.contract && !jobDone ? launchedJob : null, k = j && STEP_MARK[j.at];
-  const mine = j && j.goal === 'fetch' && self.cargo && self.cargo.split(',').includes(j.cargo);   // (got it: now the lift)
+  const j = stepNow(), k = j && STEP_MARK[j.at];
+  const mine = gotStepCargo(j, self.cargo ? self.cargo.split(',') : []);   // (got it: now the lift)
   const hold = j && j.goal === 'hold', out = [], near = [];
   for (const m of st.marks) {
     if (m.k === 'cargo') { if (m.v !== me && (map || Math.hypot(m.x - self.x, m.y - self.y) < 2600)) out.push(m); continue; }
@@ -845,7 +851,6 @@ function contractMarks(st, self, map = false) {
 }
 // a place your hold step has already counted (state ch: a bit per place id)
 const heldMark = (self, m) => !!(launchedJob && launchedJob.goal === 'hold' && STEP_MARK[launchedJob.at] === m.k && ((self.ch || 0) >> m.v) & 1);
-const HOLD_R = 100;   // how near a hold has to stand to start (contracts.js CT.HOLD_R)
 const markCol = (m, blink) => (m.k === 'target' ? (blink ? '#ffffff' : '#ffd27a') : m.k === 'cargo' ? (blink ? '#ffffff' : '#7fe0ff') : m.k === 'hauler' || m.k === 'ward' ? (m.on && blink ? '#ff5a3a' : '#7fc8ff')
   : m.k === 'relay' && m.on ? (blink ? '#ffffff' : '#7fe0ff') : '#bfe8ff');
 // what the ring round your rig is counting (state cp): the crate at the east door (the server says so: cpc), or your
@@ -1783,7 +1788,7 @@ class Battle {
     // contracts' things (state.marks): the Exit Four rig, the hauler, the relay masts, the old frame, the crate at the east door
     const inView = m => m.x > vx0 - 60 && m.x < vx1 + 60 && m.y > vy0 - 60 && m.y < vy1 + 60;
     const tagList = [];   // their names, drawn over the world below (what your mission is about first)
-    const wantK = launchedJob && launchedJob.contract && !jobDone ? STEP_MARK[launchedJob.at] : '';
+    const wantK = stepNow() ? STEP_MARK[launchedJob.at] : '';
     // the ring to stand in for your step's place: dashed and pulsing while you're outside it, solid once you're in
     const holdRing = (m, X, Y, dme) => {
       const done = heldMark(self, m), live = m.on && Math.floor(now / 200) % 2 === 0, inside = dme < HOLD_R;
@@ -1797,6 +1802,8 @@ class Battle {
     for (const m of st.marks) {
       if (!inView(m)) continue;
       const X = P(m.x), Y = P(m.y), dme = Math.hypot(m.x - self.x, m.y - self.y), pri = m.k === wantK || m.k === 'hauler' || m.k === 'ward' ? 70 : m.k === 'cargo' ? 60 : 30;
+      // your step's place: a ring to stand in (a relay only for a hold), and whether it's done; null where there's none
+      const ringDone = m.k === wantK && (m.k === 'pump' || m.k === 'shed' || (m.k === 'relay' && launchedJob.goal === 'hold')) ? holdRing(m, X, Y, dme) : null;
       // (nearer first among equals; standing at your step's place, its name would sit on your rig: the ring and the top box say it)
       const tag = (t, always = false) => { if (!always && m.k === wantK && dme < 70 && self.s === 'in') return; tagList.push([...t, pri - Math.min(dme, 5000) / 1e4]); };
       if (m.k === 'ghost') {   // a war rig in Exit Four's grey, its eyes dark, walking (or standing) with its arm down
@@ -1814,8 +1821,7 @@ class Battle {
         fillR(c, X - 9, Y - 15, 19, 3, '#0b0a08'); fillR(c, X - 8, Y - 14, Math.max(1, Math.round(17 * m.v / 100)), 1, m.v < 30 ? '#ff5a3a' : '#8ce36a');
       } else if (m.k === 'relay') {
         put(m.y / U, () => drawSpr(relaySpr(m.on && Math.floor(now / 200) % 2 === 0), X, Y + 2));
-        if (m.k === wantK && launchedJob.goal === 'hold') holdRing(m, X, Y, dme);
-        else if (m.on) { c.globalAlpha = 0.5; c.strokeStyle = '#7fe0ff'; c.beginPath(); c.arc(X, Y, 60 / U, 0, 6.283); c.stroke(); c.globalAlpha = 1; }
+        if (ringDone === null && m.on) { c.globalAlpha = 0.5; c.strokeStyle = '#7fe0ff'; c.beginPath(); c.arc(X, Y, 60 / U, 0, 6.283); c.stroke(); c.globalAlpha = 1; }
         if (dme < 500) tag([X, Y - 12, m.on ? 'RELAY ROOM: HELD' : 'RELAY ROOM', m.on ? '#7fe0ff' : '#a8b8c0']);
       } else if (m.k === 'wreck') {
         put(m.y / U, () => drawSpr(frameSpr(m.v), X, Y + 3));
@@ -1836,9 +1842,8 @@ class Battle {
           const line = logRemnant(r.id, self.side || side);
           if (line) { showToast(line, '#e8dcb8', null, 6500); sfx('pickup', 0.35, 0.6); }
         }
-      } else if ((m.k === 'pump' || m.k === 'shed') && m.k === wantK) {   // your step's place: a ring to stand in, and whether it's done
-        const done = holdRing(m, X, Y, dme);
-        tag([X, Y - 14, done ? `${m.n}: DONE` : m.on ? `${m.n}: HELD` : m.n, done ? '#8a8270' : '#8ce36a']);
+      } else if ((m.k === 'pump' || m.k === 'shed') && ringDone !== null) {
+        tag([X, Y - 14, ringDone ? `${m.n}: DONE` : m.on ? `${m.n}: HELD` : m.n, ringDone ? '#8a8270' : '#8ce36a']);
       } else if ((m.k === 'pump' || m.k === 'shed' || m.k === 'vault') && dme < 450) tag([X, Y - 14, m.n, m.k === 'vault' ? '#bfe8ff' : '#8ce36a']);
       else if (m.k === 'cargo' && m.v !== me) tag([X, Y - 30, `CARRYING ${m.n}`, '#7fe0ff']);
     }
@@ -2271,15 +2276,16 @@ class Battle {
     if (toast && now > toast.until) toast = null;
     // the feed: with NEWS FEED: NEAR YOU (the default), the city-wide lines and a Warden's phases are left out unless
     // they name you or your crew; everything near you stays (kills, lifts, vaults)
-    const mine = new Set([clean(pilotName())]); players.forEach(p => { if (crewmate(p)) mine.add(clean(p.name)); });
-    const keepNews = f => pref.feedAll || [...mine].some(n => n && f.includes(n)) || /EVACUAT|CLOSED/.test(f);
+    const team = myTeam(), mine = new Set([clean(pilotName())]);
+    players.forEach(p => { if (p.id !== me && p.team && p.team === team) mine.add(clean(p.name)); });   // (crewmate(), with the team looked up once)
+    const names = [...mine], keepNews = f => pref.feedAll || names.some(n => n && f.includes(n)) || /EVACUAT|CLOSED/.test(f);
     const feed = [...st.feed.toArray().filter(keepNews), ...this.news.map(n => n.text).filter(f => pref.feedAll || !/: (BARRAGE ARMED|LOCKDOWN)$/.test(f))].slice(live ? -4 : -2);
     const cutShow = !linkDown && now - this.cutT < this.cutLen && this.cutLabel ? this.cutLabel : '';
     const crack = now - this.crackT < 500 && blink;
     const pad = live ? padNear : null;
     // your step's count going down (stepped off the place, out of the recorder's reach): say where to be
     const draining = live && self.cp > 0 && self.cpd;   // (you stepped off: the count is running back down)
-    const lj0 = launchedJob && launchedJob.contract && !jobDone ? launchedJob : null;
+    const lj0 = stepNow();
     const haulDue = lj0 && lj0.goal === 'escort' && lj0.at === 'hauler' && st.haulT > 0 ? st.haulT : 0;
     const key = [st.alive, st.people, self.s, self.hp, self.ar, self.ammo, self.rl, self.kills, self.score,
       self.salvage, self.cores, self.relics, self.mats, self.ext, self.weapon, self.armor, self.gadget, self.mods, self.wt, self.at, self.gt,
@@ -2299,14 +2305,14 @@ class Battle {
       : self.cp > 0 && cpLabel(launchedJob, self) ? [`${cpLabel(launchedJob, self)} ${self.cp}%`, '#7fe0ff']
       : haulDue ? [`THE ${st.haulW ? 'WATER TRUCK' : 'COPPER CART'} SETS OUT IN ${clockOf(haulDue)}`, '#7fc8ff']
       : pad && pad.call && padFar <= 900 ? [`LIFT CALLED ${padFar}M AWAY`, '#bff8ff']
-      : launchedJob && launchedJob.contract && launchedJob.goal === 'fetch' && !jobDone && myCargo.includes(launchedJob.cargo) ? ['GET IT OUT: A GREEN PAD', '#7fe0ff']   // (got it: what's left is the lift)
+      : gotStepCargo(lj0, myCargo) ? ['GET IT OUT: A GREEN PAD', '#7fe0ff']   // (got it: what's left is the lift)
       : firstRun() ? [launchedJob && launchedJob.type && launchedJob.type !== 'haul' && !jobDone ? 'DO THE MISSION, THEN A GREEN PAD' : 'LOOT, THEN A GREEN PAD', '#d8c8a8'] : ['', ''];
     const myMods = live ? S.cleanMods(self.mods) : [], curW = live ? S.weaponStats(self.weapon, myMods) : null;
     const tierMap = { [self.weapon]: self.wt || 1, [self.armor]: self.at || 1, [self.gadget]: self.gt || 1 }, meFx = S.rigModEffects(activeRigMods);
     const kitRows = live && GEAR[self.weapon] ? [self.weapon] : [];   // (just the gun and its ammo: armor is the blue bar, the rest is on the loot card)
     const lj = launchedJob, held = lj && lj.goal === 'hold' && lj.n > 1 ? ` (${self.cn || 0}/${lj.n})` : '';
     const bountyRaw = lj ? (jobDone === 'half' ? `${lj.contract ? 'CONTRACT' : 'MISSION'} DONE: EXTRACT` : jobDone ? `${lj.contract ? 'CONTRACT' : 'MISSION'} DONE`
-      : lj.contract && lj.goal === 'fetch' && myCargo.includes(lj.cargo) ? `CONTRACT: GET THE ${S.CARGO[lj.cargo].name} OUT` : `${lj.desc}${held}`) : '';
+      : gotStepCargo(lj0, myCargo) ? `CONTRACT: GET THE ${S.CARGO[lj.cargo].name} OUT` : `${lj.desc}${held}`) : '';
 
     // how your last run ended (if you got out): a short strip at the very top, so the city (and who's still in it) stays in view
     let banner = nothing;
