@@ -184,7 +184,7 @@ test('DELIVER: every deliver mission goes in carried and is left in its seconds,
   w.dispose();
 });
 
-test('GUARD: every guard mission is 30 s by the thing, and the Seal comes for it', () => {
+test('GUARD: every guard mission takes its seconds by the thing, and the Seal comes for it', () => {
   const w = world({ seed: 44 }), C = w.contracts;
   for (const m of of('guard')) {
     const p = go(w, m);
