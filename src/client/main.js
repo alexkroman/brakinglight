@@ -14,6 +14,7 @@ import { F, fp, ring, dots, bar, panel, bolt, frag, flash, badge, glint } from '
 import { SHAKE, SND, raiderSpr, sentrySpr, wardenSpr, crateSpr, vaultSpr, ITEMS, haulerSpr, relaySpr, frameSpr, remnantSpr, lightPool, HI } from './render/sprites.js';
 import { wallCanvas, groundCanvas } from './render/ruins.js';
 import { ART } from './render/art.js';
+import { weirdSites, bakeWeird, drawWeird, emberShadow, feedStatic } from './render/weird.js';
 import { ZZFX, SFX, sfx } from './audio.js';
 const PX = 3;                                    // screen px per art pixel
 const CREW_COL = '#5cf08a';                      // your crewmates: name tags, map dots and edge markers
@@ -1522,6 +1523,11 @@ class Battle {
     for (const wl of walls) for (let cx = Math.floor(wl.x / WCELL); cx <= Math.floor((wl.x + wl.w) / WCELL); cx++)
       for (let cy = Math.floor(wl.y / WCELL); cy <= Math.floor((wl.y + wl.h) / WCELL); cy++) { const k = cx * 4096 + cy; let a = g.get(k); if (!a) g.set(k, a = []); a.push(wl); }
     this.decorSeed = walls.reduce((h, w) => (h * 31 + w.x * 7 + w.y) | 0, 17);
+    {   // the strange places (render/weird.js): off the walls and the pads
+      const size = room ? room.state.size : 3000, pads = room ? [...room.state.pads] : [];
+      const open = (x, y, m) => !S.inWalls(phys, x, y, m) && pads.every(d => Math.hypot(d.x - x, d.y - y) > PAD_R + m + 60);
+      this.sites = weirdSites(rng((this.decorSeed ^ 0x5eed) | 0), size, open); this.craterPics = new Map();
+    }
     this.buildMini();
   }
   // each wall overlapping the box (x0, y0)-(x1, y1), once
@@ -1624,6 +1630,7 @@ class Battle {
       dots(vis ? SHELL : HUSK, vis ? { k: 0x14100c, a: 0x34444a, A: 0x24303a, e: 0x3a5a5e, d: 0x0b0f10 } : { k: 0x14100c, h: 0x9a9890, a: 0x7c7a76, A: 0x5a5854, e: 0x4a3028 }, X, Y);
       g.fillStyle(0x5a6e34, 1); g.fillRect(X + 2, Y + 4, 2, 1); g.fillRect(X + 6, Y + 3, 1, 2);
     }
+    bakeWeird(cx, (x, y) => [(P(x) - X0) * HI, (P(y) - Y0) * HI], per => spots(per).filter(s => open(s.x, s.y, 30)), r, U);
     return { cv, X0, Y0 };
   }
   // the decor chunks the view (x0, y0)-(x1, y1) needs, made a few a frame (and the oldest dropped)
@@ -1723,6 +1730,8 @@ class Battle {
     this.drawDecor(c, vx0, vy0, vx1, vy1, U);
     // the ground and its decor graded down into the cool and dark, under everything that stands on it (Dead Cells' look: bright figures on a moody floor)
     c.save(); c.translate(-ox, -oy); c.globalCompositeOperation = 'multiply'; c.fillStyle = this.grade; c.fillRect(0, 0, LW, LH); c.restore();   // (warm sunlight at the top left, cooler dust at the bottom right)
+    const meAt = self.s === 'in' ? { x: pos(self).rx ?? self.x, y: pos(self).ry ?? self.y } : null;
+    const feedNoise = this.sites ? drawWeird(c, this.sites, this.craterPics, U, P, [vx0, vy0, vx1, vy1], now, meAt) : 0;
     fillR(c, M0 - LW, M0 - LH, M1 - M0 + 2 * LW, LH, '#0c0804', 0.62);
     fillR(c, M0 - LW, M1, M1 - M0 + 2 * LW, LH, '#0c0804', 0.62);
     fillR(c, M0 - LW, M0, LW, M1 - M0, '#0c0804', 0.62);
@@ -1737,9 +1746,11 @@ class Battle {
       else if (d.k === 'c') { fp(c, X, Y, '#c8a040', 1, 2, 1); fp(c, X, Y, '#f0d888', 1); }
       else { fillR(c, X - 4, Y - 1, 9, 4, '#1a1714'); fillR(c, X - 3, Y - 2, 3, 2, '#4a4440'); fillR(c, X + 1, Y, 3, 2, '#4a4440'); fillR(c, X, Y - 1, 1, 1, '#7a2a1a'); }
     }
-    // wall shadows
+    // wall shadows: two suns, two shadows (the second colder, the other way)
     c.globalAlpha = 0.3; c.fillStyle = '#000';
     this.wallsIn(vx0, vy0, vx1, vy1, wl => c.fillRect(P(wl.x) + 2, P(wl.y) + 2, Math.round(wl.w / U), Math.round(wl.h / U)));
+    c.globalAlpha = 0.18; c.fillStyle = '#0a1a2a';
+    this.wallsIn(vx0, vy0, vx1, vy1, wl => c.fillRect(P(wl.x) - 4, P(wl.y) + 3, Math.round(wl.w / U), Math.round(wl.h / U)));
     c.globalAlpha = 1;
 
     // extraction pads
@@ -2139,6 +2150,7 @@ class Battle {
     c.restore();
 
     // ---------- screen space (art px) ----------
+    emberShadow(c, LW, LH, now); feedStatic(c, LW, LH, feedNoise);
     if (this.vignette) c.drawImage(this.vignette, 0, 0);
     const bx = Math.max(0, Math.floor((LW - S.VIEW.long / U) / 2)), by = Math.max(0, Math.floor((LH - S.VIEW.long / U) / 2));
     if (bx) { fillR(c, 0, 0, bx, LH, '#0b0a08'); fillR(c, LW - bx, 0, bx, LH, '#0b0a08'); fillR(c, bx, 0, 1, LH, '#3a342a'); fillR(c, LW - bx - 1, 0, 1, LH, '#3a342a'); }

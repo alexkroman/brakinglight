@@ -67,8 +67,32 @@ export function sprite(key, rows, pal, flip, fx) {
   const g = c.getContext('2d', { willReadFrequently: true });
   rows.forEach((r, y) => [...r].forEach((ch, x) => { if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); } }));
   if (fx) light(g, rows, pal, fx, flip ? -1 : 1);
+  if (fx && fx.bloom) overgrow(g, c.width, c.height, fx.bloom, key);
   c.key = id;
   return (cache[id] = c);
+}
+
+// the city growing over what's left in it (LORE.md): pale flowers along a thing's top edges, and a fine or two from the
+// kerb machines stuck to its side. n: how much; seeded by the sprite's key, so each kind is always overgrown the same
+function overgrow(g, W, H, n, key) {
+  let sd = [...key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7);
+  const r = () => ((sd = (Math.imul(sd, 1103515245) + 12345) | 0) >>> 8) / 16777216;
+  const a = g.getImageData(0, 0, W, H).data, on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && a[(y * W + x) * 4 + 3] > 0;
+  const tops = [];
+  for (let y = 2; y < H; y++) for (let x = 0; x < W; x++) if (on(x, y) && !on(x, y - 1) && !on(x, y - 2)) tops.push([x, y]);
+  for (let i = 0; i < n * 3 && tops.length; i++) {
+    const [x, y] = tops[Math.floor(r() * tops.length)];
+    g.fillStyle = '#4e6a30'; g.fillRect(x, y - 1, 1, 1); g.fillStyle = ['#f4f0e8', '#e0dcf4', '#fff8d8'][i % 3]; g.fillRect(x, y - 2, 1, 1);
+    if (r() < 0.4) { g.fillStyle = '#6a8a40'; g.fillRect(x + 1, y - 1, 1, 1); }
+  }
+  for (let i = 0; i < n; i++) {   // a fine stuck on
+    for (let t = 0; t < 20; t++) {
+      const x = 2 + Math.floor(r() * (W - 5)), y = Math.floor(H * 0.35 + r() * H * 0.45);
+      if (!(on(x, y) && on(x + 2, y) && on(x, y + 3) && on(x + 2, y + 3))) continue;
+      g.fillStyle = '#e8e0cc'; g.fillRect(x, y, 3, 4); g.fillStyle = '#9a2a1a'; g.fillRect(x, y + 1, 3, 1); g.fillStyle = '#8a8070'; g.fillRect(x, y + 3, 2, 1);
+      break;
+    }
+  }
 }
 
 const mix = (h1, h2, t) => {
@@ -124,7 +148,7 @@ export const wardenSpr = (on, hurt) => sprite('warden' + (hurt ? 'h' : on ? 'o' 
 
 // a bevelled crate: lit lid, stencilled label, slats in shadow; open, its dark inside shows under the rim
 const CRATE = ART.CRATE, CRATE_OPEN = ART.CRATE_OPEN;
-export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#b0b46a', G: '#6e7a44', g: '#4c5a40', D: '#2a3038', y: '#ffc840', d: '#140f0a', m: '#2a2620' }, false, { glow: 'y', rim: RIM });
+export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#b0b46a', G: '#6e7a44', g: '#4c5a40', D: '#2a3038', y: '#ffc840', d: '#140f0a', m: '#2a2620' }, false, { glow: 'y', rim: RIM, bloom: 3 });
 export const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#d0e8ff', G: '#6a86a8', g: '#3e5478', D: '#24284e', y: '#bfe8ff', d: '#0c0e24', m: '#1a1e2a' }, false, { glow: 'y', rim: RIM });
 
 const GEAR_ROWS = { human: ['gw_h', 'ga_h', 'gg_h'], visitor: ['gw_v', 'ga_v', 'gg_v'], seal: ['gw_s', 'ga_s', 'gg_s'] };
@@ -157,11 +181,11 @@ export const ITEMS = {
 export const haulerSpr = (water, hurt, flip) => sprite('haul' + water + hurt, ART.HAUL, () => (hurt ? white(ART.HAUL) : {
   k: INK, w: '#8a8070', W: '#d8ccb0', T: water ? '#3a6a8a' : '#a8641e', t: water ? '#7fc8ff' : '#e8a040',
   h: water ? '#c0e8ff' : '#ffd08a', D: water ? '#1e2c5a' : '#5a2a2a', m: '#1e1c34', o: '#5a5870',
-}), flip, hurt ? null : { rim: RIM });
+}), flip, hurt ? null : { rim: RIM, bloom: 2 });
 export const relaySpr = on => sprite('relay' + on, ART.relay,
-  { k: INK, a: on ? '#7fe0ff' : '#5a6a74', W: on ? '#ffffff' : '#8a9aa4', h: '#c8c4d0', A: '#767b94', D: '#3a3c5e', m: '#26244a' }, false, { glow: on ? 'W' : '', rim: RIM });
+  { k: INK, a: on ? '#7fe0ff' : '#5a6a74', W: on ? '#ffffff' : '#8a9aa4', h: '#c8c4d0', A: '#767b94', D: '#3a3c5e', m: '#26244a' }, false, { glow: on ? 'W' : '', rim: RIM, bloom: 2 });
 export const frameSpr = cords => sprite('frame' + Math.min(cords, 3), ART.FRAME,
-  { k: INK, h: '#cfc6bc', a: '#8e939c', A: '#4a4a66', m: '#2a2620', 1: cords ? '#d8a0ff' : null, 2: cords > 1 ? '#d8a0ff' : null }, false, { rim: RIM });
+  { k: INK, h: '#cfc6bc', a: '#8e939c', A: '#4a4a66', m: '#2a2620', 1: cords ? '#d8a0ff' : null, 2: cords > 1 ? '#d8a0ff' : null }, false, { rim: RIM, bloom: 2 });
 // what the city kept (LORE.md): a small thing left in the street, drawn by the kind of district it stands in
 const REMNANT = {
   plaza: ['shoes', { k: INK, h: '#e0c49c', a: '#a07a54', A: '#6a4a3a' }],                        // a pair of shoes
@@ -169,7 +193,7 @@ const REMNANT = {
   ruins: ['flowers', { w: '#dcdccc', W: '#ffffff', y: '#e8e070', g: '#6a9a4a' }],                   // pale flowers
   yard: ['sandbag', { k: INK, h: '#b4b47a', a: '#7e8a54', A: '#4a5238' }],                          // a sandbag
 };
-export const remnantSpr = kind => { const [art, pal] = REMNANT[kind] || REMNANT.downtown; return sprite('remnant' + kind, ART[art], pal, false, { rim: RIM }); };
+export const remnantSpr = kind => { const [art, pal] = REMNANT[kind] || REMNANT.downtown; return sprite('remnant' + kind, ART[art], pal, false, { rim: RIM, bloom: kind === 'ruins' ? 0 : 1 }); };
 
 // a pool of light on the ground, in flat bands as toon-lit pixel art is (Dead Cells' glow): drawn additively under a rig or a
 // sentry in its lens's colour. r: its radius in art px
