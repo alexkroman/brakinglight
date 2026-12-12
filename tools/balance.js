@@ -20,10 +20,10 @@ const NEAR = Math.min(S.VIEW.short, S.VIEW.long) / 2;   // a rig this close is o
 const REACH = Math.max(...Object.values(G.GEAR).filter(g => g.slot === 'weapon').map(g => g.range));   // the longest gun
 export const WARMUP = 180;   // seconds before measuring: bots deploy over the first minutes, and the first runs all start together
 
-// a bot-only world for `minutes` after the warmup: hooks.step(g, measuring) after every step
-export async function simulate({ minutes = 20, seed = 1, size = G.TUNE.SIZE, rigs = G.TUNE.RIGS, warmup = WARMUP } = {}, hooks = {}) {
+// a bot-only world for `minutes` after the warmup: hooks.step(g, measuring) after every step (botJobs: as createWorld's)
+export async function simulate({ minutes = 20, seed = 1, size = G.TUNE.SIZE, rigs = G.TUNE.RIGS, warmup = WARMUP, botJobs = true } = {}, hooks = {}) {
   await G.init();
-  const g = G.createWorld({ seed, size, bots: rigs });
+  const g = G.createWorld({ seed, size, bots: rigs, botJobs });
   const t0 = performance.now(); g.start(); const build = performance.now() - t0;
   hooks.start && hooks.start(g);
   const end = warmup + minutes * 60;

@@ -35,7 +35,9 @@ function idPool(lo, hi) {
 
 // buildNav: (pos, idx, NAV) => Promise<Uint8Array>, the navigation mesh built off this thread (nav-worker.js); without it, here
 // withSeal: false, a city with no sentries (the rules tests); size: the city's side; bots: how many rigs bots keep in it
-function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 0, withSeal = true, buildNav = null, size = T.SIZE, bots = T.RIGS } = {}) {
+// botJobs: whether bots take a mission when they launch (false: none do; a function of the bot: those it says yes to).
+//   The tools turn it off to see what the city is like without bots on missions (test/missionloop.test.js)
+function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 0, withSeal = true, buildNav = null, size = T.SIZE, bots = T.RIGS, botJobs = true } = {}) {
   const random = seeded(seed);
   const deal = Math.imul(seed, 0x85ebca6b) >>> 16;   // where this world starts in the bounty draw: worlds differ
   const lootBag = shuffleBag(LOOT, 2, random), modBag = shuffleBag(S.MOD_IDS, 2, random);   // every piece turns up before any repeats
@@ -462,6 +464,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const FIT = { hunter: { kills: 4, sentries: 3, warden: 3 }, looter: { crates: 3, banked: 2, full: 2, vaults: 2, relics: 2, fast: 2, unhurt: 2, clean: 2 }, camper: { kills: 2, banked: 2, warden: 1 } };
   const tierPull = day => (!day ? [1, 1, 1] : day <= 3 ? [3, 2, 0.25] : day <= 10 ? [2, 2, 0.5] : [1, 1.25, 2.5]);
   function botJob(b) {
+    if (!(typeof botJobs === 'function' ? botJobs(b) : botJobs)) return null;   // (no mission: it plays its style, planFor)
     const steps = S.CONTRACT_STEPS.filter(s => S.forSide(s, b.side) && (b.day || 0) >= ((S.contractById(s.contract) || {}).from || 0) / 2);
     const all = [...S.bountiesOn(offerAt(), b.side), ...steps], fit = FIT[b.style] || {}, pull = tierPull(b.day);
     const offers = wardenOut() ? all : all.filter(o => !S.needsWarden(o));   // (nothing about the Warden while it's down)

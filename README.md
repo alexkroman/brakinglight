@@ -68,6 +68,7 @@ Open http://<your-computer-ip>:3000 on phones on the same Wi-Fi.
     npm run balance -- 20          # 20 minutes of the bot-only world + 1-on-1 player duels: runs, extraction, fights, loot, lifts, space
     npm run duels -- 4             # standalone 1-on-1 player duels (weapons, twins, armors, gadgets, mods, builds, plating)
     npm run economy -- 30          # what 30 minutes of bot runs pay, what everything costs, and how long the progression loop lasts
+    npm run missionloop -- 8 4     # the same city with bots on missions and without: are runs more interesting? (8 min, 4 seeds)
     npm run progression            # what a player owns by day of play, how much it wins, and a fresh BOT_LADDER to paste
     npm run playtest -- --phones 2 # scripted iPhones play real runs in a local world
     npm run fuzz -- --shots out    # phones and desktops in random sizes mash the client: errors, and screens that don't look right
