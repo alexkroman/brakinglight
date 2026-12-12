@@ -23,7 +23,7 @@ export const CT = {
   HOLD_KEEP: 150,       // once started, how far it can drift (dodging) and still count
   HOLD_DECAY: 0.5,      // stepped right off: what's done drains at this much a second, not all at once
   HOLD_RAID: { pumps: { wave: [4, 10], pack: [1, 2] } },   // places whose hold the Seal sends packs at: the first pack 4 s in, then one every 10 s
-  WARD: { hp: 1500, r: 16, near: 300, idle: 20, loud: 2 },   // a guarded site: its health, how near a guard has to stay, how long it runs with no guard, how often it's heard
+  WARD: { hp: 1500, r: 16, near: 300, idle: 20, loud: 2, sealHit: 1.5 },   // a guarded site: its health, how near a guard has to stay, how long it runs with no guard, how often it's heard, the Seal's hits on it while guarded
   CRATE: { time: 3, r: 46, keep: 3 },   // standing still at the crate this long leaves or takes one thing; it holds 3
   GHOST: { speed: 60, wait: [2, 6] },   // the Exit Four rig: its pace, and how long it stands between walks
   HAULER: { speed: 62, hp: 900, gap: [150, 240], first: [20, 60], escort: 450, spill: 300, r: 18, loud: 2,
@@ -199,7 +199,7 @@ export function makeContracts(ctx) {
   // a hit on the hauler or a ward: d damage from src. Returns the damage done
   function hurtHauler(h, d, src) {
     if (!h.on || h.state !== 'in') return 0;
-    if (src && src.sentry && ctx.time() - h.guardT < 1) d *= CT.HAULER.sealHit;
+    if (src && src.sentry && ctx.time() - h.guardT < 1) d *= h.ward ? CT.WARD.sealHit : CT.HAULER.sealHit;
     h.hp -= d; h.hitT = ctx.time();
     if (h.hp > 0) return d;
     if (h.ward) { ctx.say(`${src ? (src.sentry ? 'THE SEAL' : src.name) : 'THE CITY'} WRECKED ${h.name}`, h); endWard(h); return d; }
