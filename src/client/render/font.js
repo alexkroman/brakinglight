@@ -25,18 +25,33 @@ export function clean(s) {
   return v;
 }
 
+// a string's lit pixels in one colour, drawn once to a small canvas and kept: world labels say the same thing frame
+// after frame, so each is one drawImage instead of a fillRect per lit pixel (the oldest goes once there are TEXT_PICS)
+const TEXT_PICS = 600, textPics = new Map();
+function textPic(s, sc, color) {
+  const k = `${sc}|${color}|${s}`;
+  let pic = textPics.get(k);
+  if (pic) return pic;
+  pic = document.createElement('canvas');
+  pic.width = s.length * 4 * sc - sc; pic.height = 5 * sc;
+  const g = pic.getContext('2d');
+  g.fillStyle = color;
+  for (let i = 0; i < s.length; i++) {
+    for (let k = 0; k < 15; k++) if (GLYPHS[s[i]][k] === '#') g.fillRect(i * 4 * sc + (k % 3) * sc, ((k / 3) | 0) * sc, sc, sc);
+  }
+  textPics.set(k, pic);
+  if (textPics.size > TEXT_PICS) textPics.delete(textPics.keys().next().value);
+  return pic;
+}
+
+// (the shadow and the text are drawn as two layers, as before, so a fading label blends the same way)
 export function canvasText(c, s, x, y, sc, col, align = 'left', shadow = '#000') {
   s = clean(s);
+  if (!s) return;
   const w = s.length * 4 * sc - sc;
   const x0 = Math.round(align === 'center' ? x - w / 2 : align === 'right' ? x - w : x);
-  for (const [color, off] of shadow ? [[shadow, sc], [col, 0]] : [[col, 0]]) {
-    c.fillStyle = color;
-    for (let i = 0; i < s.length; i++) {
-      for (let k = 0; k < 15; k++) {
-        if (GLYPHS[s[i]][k] === '#') c.fillRect(x0 + i * 4 * sc + (k % 3) * sc + off, y + ((k / 3) | 0) * sc + off, sc, sc);
-      }
-    }
-  }
+  if (shadow) c.drawImage(textPic(s, sc, shadow), x0 + sc, y + sc);
+  c.drawImage(textPic(s, sc, col), x0, y);
 }
 
 const hexCache = Object.create(null);
