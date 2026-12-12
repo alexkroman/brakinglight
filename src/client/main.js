@@ -841,6 +841,7 @@ function contractMarks(st, self, map = false) {
     if (m.k === 'cargo') { if (m.v !== me && (map || Math.hypot(m.x - self.x, m.y - self.y) < 2600)) out.push(m); continue; }
     if (map && (m.k === 'hauler' || m.k === 'ward' || (m.k === 'relay' && m.on))) { out.push(m); continue; }
     if (k && !mine && m.k === k && !(hold && heldMark(self, m))) near.push(m);
+    if (k === 'hauler' && m.k === 'haulgate') near.push({ ...m, n: `${m.n} SETS OUT` });   // (not on the road yet: where it starts)
   }
   near.sort((a, b) => Math.hypot(a.x - self.x, a.y - self.y) - Math.hypot(b.x - self.x, b.y - self.y));
   // (a hold: the nearest of its kind, as many as you still need; a RECORD step on a kind of thing that moves: the
@@ -850,7 +851,7 @@ function contractMarks(st, self, map = false) {
 }
 // a place your hold step has already counted (state ch: a bit per place id)
 const heldMark = (self, m) => !!(launchedJob && launchedJob.goal === 'hold' && STEP_MARK[launchedJob.at] === m.k && ((self.ch || 0) >> m.v) & 1);
-const markCol = (m, blink) => (m.k === 'target' ? (blink ? '#ffffff' : '#ffd27a') : m.k === 'cargo' ? (blink ? '#ffffff' : '#7fe0ff') : m.k === 'hauler' || m.k === 'ward' ? (m.on && blink ? '#ff5a3a' : '#7fc8ff')
+const markCol = (m, blink) => (m.k === 'haulgate' ? '#7fc8ff' : m.k === 'target' ? (blink ? '#ffffff' : '#ffd27a') : m.k === 'cargo' ? (blink ? '#ffffff' : '#7fe0ff') : m.k === 'hauler' || m.k === 'ward' ? (m.on && blink ? '#ff5a3a' : '#7fc8ff')
   : m.k === 'relay' && m.on ? (blink ? '#ffffff' : '#7fe0ff') : '#bfe8ff');
 // what the ring round your rig is counting (state cp): the crate at the east door (the server says so: cpc), or your
 // contract step's action
@@ -1800,7 +1801,7 @@ class Battle {
     };
     for (const m of st.marks) {
       if (!inView(m)) continue;
-      const X = P(m.x), Y = P(m.y), dme = Math.hypot(m.x - self.x, m.y - self.y), pri = m.k === wantK || m.k === 'hauler' || m.k === 'ward' ? 70 : m.k === 'cargo' ? 60 : 30;
+      const X = P(m.x), Y = P(m.y), dme = Math.hypot(m.x - self.x, m.y - self.y), pri = m.k === wantK || m.k === 'hauler' || m.k === 'haulgate' || m.k === 'ward' ? 70 : m.k === 'cargo' ? 60 : 30;
       // your step's place: a ring to stand in (a relay only for a hold), and whether it's done; null where there's none
       const ringDone = m.k === wantK && (m.k === 'pump' || m.k === 'shed' || (m.k === 'relay' && launchedJob.goal === 'hold')) ? holdRing(m, X, Y, dme) : null;
       // (nearer first among equals; standing at your step's place, its name would sit on your rig: the ring and the top box say it)
@@ -1814,6 +1815,11 @@ class Battle {
         put(m.y / U, () => { fillR(c, X - 9, Y + 3, 18, 2, '#000', 0.5); drawSpr(haulerSpr(water, hurt), X, Y + 4); });
         tag([X, Y - 16, m.n, water ? '#7fc8ff' : '#e8a040']);
         fillR(c, X - 9, Y - 11, 19, 3, '#0b0a08'); fillR(c, X - 8, Y - 10, Math.max(1, Math.round(17 * m.v / 100)), 1, m.v < 30 ? '#ff5a3a' : '#8ce36a');
+      } else if (m.k === 'haulgate') {   // where the next hauler sets out: shown to a rig out to guard it
+        if (wantK !== 'hauler') continue;
+        c.globalAlpha = 0.45 + 0.25 * Math.sin(now / 220); c.strokeStyle = '#7fc8ff'; c.setLineDash([3, 2]);
+        c.beginPath(); c.arc(X, Y, 60 / U, 0, 6.283); c.stroke(); c.setLineDash([]); fillR(c, X - 1, Y - 1, 3, 3, '#7fc8ff'); c.globalAlpha = 1;
+        tag([X, Y - 14, `${m.n} SETS OUT HERE`, '#7fc8ff']);
       } else if (m.k === 'ward') {   // a site a guard set running: a pulsing ring and its health
         c.globalAlpha = 0.35 + 0.25 * Math.sin(now / 160); c.strokeStyle = m.on ? '#ff5a3a' : '#7fc8ff'; c.beginPath(); c.arc(X, Y, 40 / U, 0, 6.283); c.stroke(); c.globalAlpha = 1;
         tag([X, Y - 20, `${m.n}: RUNNING`, '#7fc8ff']);
@@ -2289,7 +2295,7 @@ class Battle {
     const key = [st.alive, st.people, self.s, self.hp, self.ar, self.ammo, self.rl, self.kills, self.score,
       self.salvage, self.cores, self.relics, self.mats, self.ext, self.weapon, self.armor, self.gadget, self.mods, self.wt, self.at, self.gt,
       crack, blink, feed.join('|'), linkDown, updating, st.evac, st.closed, cutShow, jobDone, stash, archive.length,
-      self.cp, self.cn, self.cargo, launchedJob ? launchedJob.id : '', draining, haulDue,   // (the mission line: how far along, places held, what you carry)
+      self.cp, self.cn, self.cargo, launchedJob ? launchedJob.id : '', draining, haulDue, st.wup, st.wback, self.tk,   // (the mission line: how far along, places held, what you carry)
       pad ? `${pad.open}${pad.call}${pad.in}${Math.round(Math.hypot(pad.x - self.x, pad.y - self.y) / 100)}` : '', this.pocket, pref.feedAll, toast ? toast.text : ''].join(';');
     if (key === this.hudKey) return;
     this.hudKey = key;
@@ -2302,6 +2308,8 @@ class Battle {
     const [dirTxt, dirCol] = self.ext > 0 ? ['HOLD THE PAD!', '#8ce36a'] : isFull ? ['BAG FULL: GO TO A LIFT', blink ? '#ff9f1c' : '#ffd27a']
       : self.cp > 0 && draining && lj0 ? [`${lj0.goal === 'hold' ? 'BACK IN THE RING' : lj0.goal === 'scan' ? 'GET IT BACK IN FRAME' : 'GET BACK TO IT'}: ${self.cp}%`, blink ? '#ff9f1c' : '#ffd27a']
       : self.cp > 0 && cpLabel(launchedJob, self) ? [`${cpLabel(launchedJob, self)} ${self.cp}%`, '#7fe0ff']
+      : lj0 && lj0.goal === 'scan' && lj0.at === 'warden' && !st.wup ? [st.wback ? `THE WARDEN IS GONE: BACK IN ${clockOf(st.wback)}` : 'THE WARDEN IS GONE', '#ffbf3f']
+      : lj0 && lj0.goal === 'scan' && (lj0.at === 'sentry' || lj0.at === 'rig') && !self.tk ? [lj0.at === 'rig' ? 'NO RIG NEAR: GO HUNTING' : `NO ${(lj0.kind || 'SENTRY').toUpperCase()} IN THE CITY YET`, '#ffd27a']
       : haulDue ? [`THE ${st.haulW ? 'WATER TRUCK' : 'COPPER CART'} SETS OUT IN ${clockOf(haulDue)}`, '#7fc8ff']
       : pad && pad.call && padFar <= 900 ? [`LIFT CALLED ${padFar}M AWAY`, '#bff8ff']
       : gotStepCargo(lj0, myCargo) ? ['GET IT OUT: A GREEN PAD', '#7fe0ff']   // (got it: what's left is the lift)

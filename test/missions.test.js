@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import * as G from '../src/server/world/index.js';
 import * as S from '../src/shared/sim.js';
-import { CT } from '../src/server/world/contracts.js';
 
 await G.init();
 const world = (o = {}) => { const w = G.createWorld({ withSeal: false, bots: 0, size: 4000, ...o }); w.start(); return w; };
@@ -88,18 +87,14 @@ test('RETRIEVE: every retrieve mission is got and carried out, and what you carr
 });
 
 test('RECORD: every record mission takes its seconds in sight, no more, and only in sight', () => {
-  // a city with a sentry of every kind a RECORD step films, and a corner out of range of every one of the first kind
-  // (where they stand is the luck of a city's seed)
-  const kinds = [...new Set(of('record').filter(m => m.at === 'sentry').map(m => m.kind))], first = of('record').find(m => m.at === 'sentry').kind;
-  const live = (c, k) => c.sentries.filter(s => s.state === 'in' && !s.elite && s.kind === k);
-  const farCorner = c => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => ({ x: i * 1900, y: j * 1900 }))
-    .find(o => live(c, first).every(s => Math.hypot(s.x - o.x, s.y - o.y) > CT.TARGET_R.sentry + 300));
+  // a city with a sentry of every kind a RECORD step films (which kinds stand in a city is the luck of its seed)
+  const kinds = [...new Set(of('record').filter(m => m.at === 'sentry').map(m => m.kind))];
   let w = null;
-  for (let seed = 1; seed <= 40 && !w; seed++) {
+  for (let seed = 1; seed <= 20 && !w; seed++) {
     const c = world({ seed, withSeal: true });
-    if (kinds.every(k => live(c, k).length) && farCorner(c)) w = c; else c.dispose();
+    if (kinds.every(k => c.sentries.some(s => s.state === 'in' && !s.elite && s.kind === k))) w = c; else c.dispose();
   }
-  assert.ok(w, `a city among the first 40 seeds has one of each of ${kinds.join(', ')} to film, and a corner far from every ${first}`);
+  assert.ok(w, `a city among the first 20 seeds has one of each of ${kinds.join(', ')} to film`);
   const C = w.contracts;
   run(w, 1);
   for (const m of of('record')) {
@@ -113,12 +108,12 @@ test('RECORD: every record mission takes its seconds in sight, no more, and only
     assert.ok(p.cmet && t >= m.n - 0.1 && t <= m.n + 0.5, `${m.id}: ${t.toFixed(1)} s in sight for ${m.n}`);
     assert.ok(p.jobDone && p.bounty === m.pay / 2, `${m.id}: half pays at once`);
   }
-  // a RECORD step on a kind of sentry: the phone is pointed at the nearest one, near enough; far off, it isn't
+  // a RECORD step on a kind of sentry: the phone is pointed at the nearest one, however far (else there's no telling where to go)
   const hm = of('record').find(m => m.at === 'sentry'), hp = go(w, hm), hound = w.sentries.find(s => s.state === 'in' && !s.elite && s.kind === hm.kind);
   run(w, 0.2, () => { holdFire(w); put(hp, hound, 900); });
   assert.ok(hp.cT && hp.cT.kind === hm.kind && Math.hypot(hp.cT.x - hp.x, hp.cT.y - hp.y) < 1000, `${hm.id}: 900 off, the phone points at the ${hm.kind}`);
-  run(w, 0.2, () => { holdFire(w); put(hp, farCorner(w)); });
-  assert.ok(!hp.cT, `${hm.id}: nowhere near one, nothing to point at`);
+  run(w, 0.2, () => { holdFire(w); put(hp, hound, 1e5); });
+  assert.ok(hp.cT && hp.cT.kind === hm.kind, `${hm.id}: far off, the phone still points at the nearest ${hm.kind}`);
   // the threat: out of range it doesn't count; on an unhurt step a hit starts it over
   const g = go(w, of('record').find(m => m.at === 'ghost'));
   run(w, 3, () => put(g, C.ghost, 700));

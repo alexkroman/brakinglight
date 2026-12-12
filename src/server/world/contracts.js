@@ -29,7 +29,7 @@ export const CT = {
   HAULER: { speed: 62, hp: 900, gap: [150, 240], first: [20, 60], near: 450, spill: 300, r: 18, loud: 2,
     wave: [3, 14], pack: [2, 3], hurry: [8, 20], sealHit: 3 },   // the Seal's first pack once a guard shows, then one every 14 s; a guard taken on calls the next run this soon
   SPOTS: { relay: 3, pumps: 3, sheds: 3, respawn: 40, remnants: 6 },
-  TARGET_R: { sentry: 2500, rig: 1500 },   // how near a RECORD step's sentry (or rig) has to be for the phone to point at it
+  TARGET_R: { sentry: Infinity, rig: 1500 },   // how near a RECORD step's sentry (or rig) has to be for the phone to point at it (a sentry: anywhere; a rig: near, so it can't be tracked across the city)
   UNHURT: 0.08,         // a scan that must go unhurt starts over if a hit landed this recently
   BOT_GIVE_UP: 120,     // a bot that hasn't got anywhere with its step's errand in this long gives it up and loots instead
 };
@@ -87,6 +87,7 @@ export function makeContracts(ctx) {
     const g = ctx.freeSpot(rand(-half * 0.5, half * 0.5), rand(half * 0.3, half * 0.8), 20);
     ghost = { x: g.x, y: g.y, path: [], waitT: 0, aim: 0 };
     hauler = { cfg: CT.HAULER, on: false, nextT: ctx.time() + rand(...CT.HAULER.first), runs: 0 };
+    planRun();
     spots.remnants = remnantSpots();
   }
   // what the city kept (LORE.md: What the city kept): a few of them stand in each sector, each in a district of its
@@ -123,11 +124,19 @@ export function makeContracts(ctx) {
   }
 
   // ---------- the hauler ----------
-  function startHauler() {
+  // where the next run sets out and where it's headed: picked when it's scheduled, so the phones can show a guard
+  // where to wait for it (state.marks 'haulgate')
+  function planRun() {
     const half = ctx.half, y0 = rand(-half * 0.6, half * 0.6), y1 = rand(-half * 0.6, half * 0.6), west = random() < 0.5;
-    const a = ctx.freeSpot((west ? -1 : 1) * half * 0.9, y0, 24), b = ctx.freeSpot((west ? 1 : -1) * half * 0.9, y1, 24);
+    hauler.from = ctx.freeSpot((west ? -1 : 1) * half * 0.9, y0, 24); hauler.to = ctx.freeSpot((west ? 1 : -1) * half * 0.9, y1, 24);
+  }
+  // when the next run sets out: soon if a rig is out to guard it, else after the usual gap
+  const guardWaiting = () => ctx.field().some(p => p.job && p.job.goal === 'escort' && p.job.at === 'hauler' && !p.cmet);
+  function startHauler() {
+    if (!hauler.from) planRun();
+    const a = ctx.freeSpot(hauler.from.x, hauler.from.y, 24), b = ctx.freeSpot(hauler.to.x, hauler.to.y, 24);   // (walls may have moved since)
     const path = ctx.pathTo(a, b);
-    if (path.length < 2) { hauler.nextT = ctx.time() + 10; return; }
+    if (path.length < 2) { planRun(); hauler.nextT = ctx.time() + 10; return; }
     const water = hauler.runs % 2 === 0;
     Object.assign(hauler, { on: true, x: a.x, y: a.y, end: b, path, hp: CT.HAULER.hp, hpMax: CT.HAULER.hp, water, name: water ? 'WATER TRUCK' : 'COPPER CART',
       hauler: true, state: 'in', ar: 0, aim: 0, hitT: -9, guardT: -9, waveT: 0, id: hauler.id || ctx.takeId(), noiseT: 0, t0: ctx.time() });
@@ -136,7 +145,9 @@ export function makeContracts(ctx) {
   }
   function stopHauler() {
     if (hauler.col) ctx.removeDrone(hauler.col);
-    Object.assign(hauler, { on: false, col: null, state: 'gone', nextT: ctx.time() + rand(...CT.HAULER.gap), runs: hauler.runs + 1 });
+    const gap = guardWaiting() && !ctx.closing() ? CT.HAULER.hurry : CT.HAULER.gap;
+    Object.assign(hauler, { on: false, col: null, state: 'gone', nextT: ctx.time() + rand(...gap), runs: hauler.runs + 1 });
+    planRun();
   }
   function driveHauler(dt) {
     const h = hauler, t = ctx.time();
@@ -401,6 +412,7 @@ export function makeContracts(ctx) {
     if (!spots) return [];
     const t = ctx.time(), out = [{ k: 'ghost', x: ghost.x, y: ghost.y, n: 'EXIT FOUR', v: Math.round(((ghost.aim % 6.283) + 6.283) % 6.283 * 10), on: ghost.path.length > 0 }];
     if (hauler.on) out.push({ k: 'hauler', x: hauler.x, y: hauler.y, n: hauler.name, v: Math.max(1, Math.round(100 * hauler.hp / hauler.hpMax)), on: t - hauler.hitT < 2 });
+    else if (hauler.from && Number.isFinite(hauler.nextT)) out.push({ k: 'haulgate', x: hauler.from.x, y: hauler.from.y, n: hauler.runs % 2 === 0 ? 'WATER TRUCK' : 'COPPER CART', v: 0, on: false });
     for (const r of spots.relay) out.push({ k: 'relay', x: r.x, y: r.y, n: 'RELAY ROOM', v: r.id, on: !!r.by });
     out.push({ k: 'wreck', x: spots.wreck.x, y: spots.wreck.y, n: 'THE OLD FRAME', v: spots.wreck.cords, on: false });
     out.push({ k: 'crate', x: spots.crate.x, y: spots.crate.y, n: 'THE CRATE', v: spots.crate.held.length, on: false });
@@ -451,7 +463,8 @@ export function makeContracts(ctx) {
       if (j.goal === 'leave') {   // (a clean step can't be done once it has downed a rig: it gives up)
         if (!b.cargo.includes(j.cargo) || (j.clean && b.kills)) return null;
         const at = nearest(b, listOf(j.at)); return at ? { x: at.x, y: at.y, stand: dist(b, at) < CT.NEAR * 0.5 } : null; }
-      if (j.goal === 'escort' && j.at === 'hauler') return hauler.on ? { x: hauler.x + Math.cos(hauler.aim + 2.4) * 90, y: hauler.y + Math.sin(hauler.aim + 2.4) * 90, stand: false } : null;
+      if (j.goal === 'escort' && j.at === 'hauler') return hauler.on ? { x: hauler.x + Math.cos(hauler.aim + 2.4) * 90, y: hauler.y + Math.sin(hauler.aim + 2.4) * 90, stand: false }
+        : hauler.from ? { x: hauler.from.x, y: hauler.from.y, stand: dist(b, hauler.from) < CT.NEAR } : null;   // (not out yet: wait where it sets out)
       if (j.goal === 'escort') { const at = b.cWard && b.cWard.on ? b.cWard : nearest(b, listOf(j.at)); return at ? { x: at.x, y: at.y, stand: dist(b, at) < CT.NEAR * 0.5 } : null; }
       return null;
     },
