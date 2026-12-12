@@ -32,7 +32,7 @@ const rng = S.seeded;
   const t = document.getElementById('title'), g = t.getContext('2d');
   t.width = 120 * HI; t.height = 22 * HI; t.style.width = '240px'; t.style.height = '44px'; g.scale(HI, HI);
   const put = (s, x, y) => g.drawImage(s, x, y, s.w, s.h);
-  put(raiderSpr('#ff5c5c', 0, false), 1, 6); put(raiderSpr('#3ddbd9', 0, true, false, false, true), 106, 6);   // a human drone and a Visitor's
+  { const h = raiderSpr('#ff5c5c', 0, false), v = raiderSpr('#3ddbd9', 0, true, false, false, true); put(h, 1, 22 - h.h); put(v, 119 - v.w, 22 - v.h); }   // a human drone and a Visitor's
   // the name in big letters, lit: a glint along their tops, their feet sunk into rust, on a dark drop
   const lay = () => { const o = document.createElement('canvas'); o.width = t.width; o.height = t.height; const x = o.getContext('2d'); x.scale(HI, HI); return [o, x]; };
   const [tc, tx] = lay(), [sc, sx] = lay();
@@ -2125,11 +2125,11 @@ class Battle {
         ring(c, X, Y - 2, 9, '#2a4a1a', 0.7); ring(c, X, Y - 2, 9, '#8ce36a', 1, p.ext / 100); ring(c, X, Y - 2, 9 - F, '#d8ffb0', 0.6, p.ext / 100); c.globalAlpha = 1;
       }
       const riv = p.id !== me && isRival(p);
-      blocks.push([X - 7 + ox, Y - 17 + oy, 15, 6]);
-      if (p.id !== me) lab(X, Y - 22, riv ? `${p.name} RIVAL` : p.name, crewmate(p) ? CREW_COL : riv ? (blink ? '#ff3a2a' : '#ff8a6a') : p.color, riv ? 95 : 90);   // (your own name you know)
-      if (crewmate(p)) badge(c, X, Y - 27, 1, CREW_COL);
-      bar(c, X - 7, Y - 16, 15, 3.5, p.hp / 100, p.hp < 30 && blink ? '#ff8a8a' : '#d8232e');
-      if (p.ar) { fp(c, X - 7 + F, Y - 16 + F, '#7ab8ff', 1, Math.max(1, Math.round(28 * p.ar / 100)), 1); c.globalAlpha = 1; }   // (armour: a blue line along the bar's top)
+      blocks.push([X - 7 + ox, Y - 20 + oy, 15, 6]);
+      if (p.id !== me) lab(X, Y - 25, riv ? `${p.name} RIVAL` : p.name, crewmate(p) ? CREW_COL : riv ? (blink ? '#ff3a2a' : '#ff8a6a') : p.color, riv ? 95 : 90);   // (your own name you know)
+      if (crewmate(p)) badge(c, X, Y - 30, 1, CREW_COL);
+      bar(c, X - 7, Y - 19, 15, 3.5, p.hp / 100, p.hp < 30 && blink ? '#ff8a8a' : '#d8232e');
+      if (p.ar) { fp(c, X - 7 + F, Y - 19 + F, '#7ab8ff', 1, Math.max(1, Math.round(28 * p.ar / 100)), 1); c.globalAlpha = 1; }   // (armour: a blue line along the bar's top)
       if (p.id === me && p.rl) bar(c, X - 7, Y + 2, 15, 2, p.rl / 100, '#e8dcc0');
       if (p.cp > 0) {   // a contract's action under way (watching, holding a relay, tying the cord): a ring of its own colour
         ring(c, X, Y - 2, 12, '#1a3a4a', 0.7); ring(c, X, Y - 2, 12, '#7fe0ff', 1, p.cp / 100); ring(c, X, Y - 2, 12 - F, '#d8f8ff', 0.6, p.cp / 100); c.globalAlpha = 1;

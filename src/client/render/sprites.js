@@ -13,7 +13,7 @@ const cache = {};
 // palette's ramp, and a lit top edge), a cool rim light down the back edge (fx.rim), and glowing parts (fx.glow: their
 // palette letters) that spill light onto the armour round them and haze the air
 export const HI = 2;
-const RIM = '#7fd8ff';
+const RIM = '#e8f0ff';   // (a pale sky light: cool, but not so blue it fights the earth)
 const rgb = h => { const n = hex(h); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 function light(g, rows, pal, fx, dir) {
   const W = rows[0].length, H = rows.length, img = g.getImageData(0, 0, W, H), d = img.data, src = new Uint8ClampedArray(d);
@@ -27,7 +27,7 @@ function light(g, rows, pal, fx, dir) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const ch = at(x, y); if (!body(ch)) continue;
     if (edge(at(x, y - 1))) tint((y * W + x) * 4, key, 0.35, 0);                                   // the lit top edge
-    if (fx.rim && edge(at(x + dir, y))) tint((y * W + x) * 4, rgb(fx.rim), 0.45, 0);                // the rim, one fine pixel
+    if (fx.rim && edge(at(x + dir, y))) tint((y * W + x) * 4, rgb(fx.rim), 0.3, 0);                // the rim, one fine pixel
   }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {   // the glow's spill: onto the armor, and a haze in the air
     const ch = at(x, y); if (!glow.includes(ch) || !solid(ch)) continue;
@@ -79,59 +79,13 @@ const INK = '#14100c';                                   // every outline: a war
 const deep = (c, t) => mix(c, '#2a1c14', t), warm = (c, t) => mix(c, '#fff0c8', t);   // hue-shifted ramps: shadows go umber, lights go cream
 const white = rows => Object.fromEntries([...new Set(rows.join(''))].filter(c => c !== '.').map(c => [c, '#fff']));
 
-// 16-bit rigs: a light-from-the-upper-left ramp on every surface (h highlight, a light, A mid, D shadow), the side's
-// colour in three tones on the shoulders or fins (t, s, S), and a lens that glows (e, E) with a white catchlight (W)
-// the human rig is drawn by hand at the fine grid (26 x 32): its left half, the right half mirrored one tone darker
-// (the light is from the left). A helmet with a visor slit and a catchlight, layered pauldrons in the side's colour,
-// a chest plate round a glowing core, jointed arms, armoured legs with knee pads and boots
-const DARKER = { h: 'a', a: 'A', A: 'D', t: 's', s: 'S', W: 'E' };
-const whole = half => half.map(l => l + [...l].reverse().map(ch => DARKER[ch] || ch).join(''));
-const RBODY = whole([
-  '.........kkkk',
-  '.......kkhhhh',
-  '......khhaaaa',
-  '.....khaaaaaa',
-  '.....khaaakkk',
-  '.....kaaakeWe',
-  '.....kaAAkeEE',
-  '.....kAAAAkkk',
-  '......kAADDDD',
-  '.......kkkmmm',
-  '.kkkkkk..kkkk',
-  'kthhhttk.khha',
-  'kthttsskkhaaa',
-  'ktttsssSkhaaa',
-  'ktsssssSkaaac',
-  'kSssssSSkaacC',
-  '.kSSSSSkkaaac',
-  '..kkkkk.kAAAA',
-  '..kaAk..kAAAA',
-  '..kAAk..kADDD',
-  '..kmmk..kmmmm',
-  '..kaAk...kkkk',
-]).map(r => r.replace('WE', 'ee'));
-const LEG = ['.....kAAAAkmm', '.....khaAAk..', '.....kaaADk..', '.....kmmmmk..', '.....ktttsk..', '.....kaAADk..', '.....kaAADk..', '....kkaAADkk.', '....khaaAADk.', '....kkkkkkkk.'];
-const BLANK = '.............';
-const slide = (rows, by) => rows.map((r, i) => { const n = by(i); return n ? r.slice(n) + '.'.repeat(n) : r; });
-const LEG_SPREAD = slide(LEG, i => (i < 3 ? 0 : i < 6 ? 1 : 2));
-const LEG_UP = [LEG[0], LEG[1], LEG[3], LEG[4], LEG[5], LEG[7], LEG[8], LEG[9], BLANK, BLANK];
-const HAND = ['..kmk', '..kkk'];
-const legs = (L, R) => L.map((l, i) => {
-  if (i < 2) l = HAND[i] + l.slice(5);
-  let r = R[i]; if (i < 2) r = HAND[i] + r.slice(5);
-  return l + [...r].reverse().map(ch => DARKER[ch] || ch).join('');
-});
-const RAIDER = RBODY;
-const RLEGS = [legs(LEG, LEG), legs(LEG_SPREAD, LEG_SPREAD), legs(LEG_UP, LEG), legs(LEG_SPREAD, LEG_SPREAD), legs(LEG, LEG_UP)];
-const VISITOR = ART.VISITOR, VTAIL = ART.VTAIL;
-const shift = (r, n) => (n > 0 ? '.'.repeat(n) + r.slice(0, r.length - n) : n < 0 ? r.slice(-n) + '.'.repeat(-n) : r);
-const VSWAY = [0, 1, 0, -1, 0].map(k => [0, 0, 0, 1, 1, 2, 2, 3, 3, 4].map(n => n * k));   // the tail swings, more at its tip
-const backOf = rows => rows.map(r => r.replace(/[eEW]/g, 'A').replace(/[cC]/g, 'a'));
+// the rigs (tools/art: rig.py, visitor.py), five frames each, from the front and from behind (walking away).
+// The human: a leftover war frame in faded khaki (h a A D), its team's colour on the pauldrons and the pennant (u t s S),
+// the visor's glow (e E W), the link core (c C), and the brake lamp on its pack (R, r its hot centre), patched and
+// stencilled (n) and chipped to rust (x). The Visitor: a colony worker in pale ship ceramic, veined and finned in its
+// team's light, one great eye
 const RROWS = {};
-for (const visitor of [false, true]) for (const back of [false, true]) for (let f = 0; f < 5; f++) {
-  const rows = visitor ? [...VISITOR, ...VTAIL.map((r, i) => shift(r, VSWAY[f][i]))] : [...RAIDER, ...RLEGS[f]];
-  RROWS[(visitor ? 'v' : '') + (back ? 'b' : '') + f] = back ? backOf(rows) : rows;
-}
+for (let f = 0; f < 5; f++) { RROWS[f] = ART['RIG' + f]; RROWS['b' + f] = ART['RIGB' + f]; RROWS['v' + f] = ART['VIS' + f]; RROWS['vb' + f] = ART['VISB' + f]; }
 
 export const SHAKE = { pistol: 2, rifle: 1.5, scatter: 4, rail: 5, smg: 1, bouncer: 2, frag: 6, nailer: 3, seal_carbine: 3 };
 export const SND = { seal_carbine: 'seal' };
@@ -142,12 +96,13 @@ export function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
   if (hurt) return sprite('rh' + v + frame, rows, () => white(rows), flip);
   return sprite('r' + v + color + frame + (auto ? 'a' : ''), rows, () => {
     const glow = auto ? '#ff3a2a' : mix(color, '#ffffff', 0.3);
-    const tone = { s: color, t: warm(color, 0.45), S: deep(color, 0.5), e: mix(glow, '#000000', 0.1), E: warm(glow, 0.6), W: '#ffffff', c: glow, C: warm(glow, 0.65) };
-    if (!visitor) Object.assign(tone, { e: deep(color, 0.75), E: warm(glow, 0.2), W: warm(glow, 0.8) });   // (the visor: dark glass with the glow in it)
     return visitor
-      ? { k: '#070914', h: '#9fe0d8', a: '#3f7480', A: '#284860', D: '#1a2244', m: '#100f2a', ...tone }
-      : { k: INK, h: '#fff4dc', a: '#cfc6bc', A: '#868aa4', D: '#454668', m: '#26244a', ...tone };
-  }, flip, { glow: visitor ? 'EWC' : 'WC', rim: RIM });   // (a visor spills no light: it would wash the helmet)
+      ? { k: '#120e10', h: '#fff4e0', a: '#d8ccb4', A: '#9a8e78', D: '#5a5044', m: '#2a2422',
+        u: warm(color, 0.6), t: color, s: deep(color, 0.35), S: deep(color, 0.6), e: deep(color, 0.4), E: warm(color, 0.5), W: '#ffffff' }
+      : { k: INK, h: '#f0e6c8', a: '#b8ae8a', A: '#7e7658', D: '#4a4434', m: '#2a2620', n: '#e8e0c8', x: '#9a5a30',
+        u: warm(color, 0.6), t: warm(color, 0.3), s: color, S: deep(color, 0.5),
+        e: deep(color, 0.75), E: warm(glow, 0.2), W: warm(glow, 0.8), c: auto ? glow : '#ffb030', C: '#fff0b0', R: '#ff2a1a', r: '#ffd8b8' };   // (the core amber: the lamp is the one red light)
+  }, flip, { glow: visitor ? 'EWu' : 'WCRr', rim: RIM });   // (a visor spills no light: it would wash the helmet)
 }
 
 // the Seal's kinds, each its own shape so you know what you're up against: a watcher (the sentry), a low hound, a tall
@@ -156,7 +111,7 @@ export function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
 const SENTRY_ROWS = { watcher: ART.watcher, hound: ART.hound, lancer: ART.lancer, mortar: ART.mortar };
 const SENTRY_TINT = { watcher: ['#e8b830', '#3a3530'], hound: ['#d86a2a', '#3a2820'], lancer: ['#c8d0dc', '#2c3038'], mortar: ['#8a9a4a', '#33361f'] };
 const lit = (ch, on) => ch === 'E' ? (on ? '#ff3a2a' : '#ff9f1c') : ch === 'W' ? (on ? '#ffd0c0' : '#fff0c0') : ch === 'L' ? '#5a1a10' : null;
-const paint = (y, b, on) => ({ k: INK, h: warm(y, 0.5), y, Y: deep(mix(y, b, 0.25), 0.3), b: deep(b, 0.35), m: '#34304e', L: lit('L'), E: lit('E', on), W: lit('W', on) });
+const paint = (y, b, on) => ({ k: INK, h: warm(y, 0.5), y, Y: deep(mix(y, b, 0.25), 0.3), b: deep(b, 0.35), m: '#2a2620', a: '#8a8070', A: '#5a5448', L: lit('L'), E: lit('E', on), W: lit('W', on) });
 const SEAL_FX = on => ({ glow: 'EW', rim: RIM, halo: on ? '#ff3a2a' : '#ffa020' });
 export const sentrySpr = (on, hurt, kind = 'watcher') => {
   const rows = SENTRY_ROWS[kind] || SENTRY_ROWS.watcher, [y, b] = SENTRY_TINT[kind] || SENTRY_TINT.watcher;
@@ -169,8 +124,8 @@ export const wardenSpr = (on, hurt) => sprite('warden' + (hurt ? 'h' : on ? 'o' 
 
 // a bevelled crate: lit lid, stencilled label, slats in shadow; open, its dark inside shows under the rim
 const CRATE = ART.CRATE, CRATE_OPEN = ART.CRATE_OPEN;
-export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#b0b46a', G: '#6e7a44', g: '#4c5a40', D: '#2a3038', y: '#ffc840', d: '#140f22' }, false, { glow: 'y', rim: RIM });
-export const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#d0e8ff', G: '#6a86a8', g: '#3e5478', D: '#24284e', y: '#bfe8ff', d: '#0c0e24' }, false, { glow: 'y', rim: RIM });
+export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#b0b46a', G: '#6e7a44', g: '#4c5a40', D: '#2a3038', y: '#ffc840', d: '#140f0a', m: '#2a2620' }, false, { glow: 'y', rim: RIM });
+export const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: INK, h: '#d0e8ff', G: '#6a86a8', g: '#3e5478', D: '#24284e', y: '#bfe8ff', d: '#0c0e24', m: '#1a1e2a' }, false, { glow: 'y', rim: RIM });
 
 const GEAR_ROWS = { human: ['gw_h', 'ga_h', 'gg_h'], visitor: ['gw_v', 'ga_v', 'gg_v'], seal: ['gw_s', 'ga_s', 'gg_s'] };
 export const ITEMS = {
@@ -206,7 +161,7 @@ export const haulerSpr = (water, hurt, flip) => sprite('haul' + water + hurt, AR
 export const relaySpr = on => sprite('relay' + on, ART.relay,
   { k: INK, a: on ? '#7fe0ff' : '#5a6a74', W: on ? '#ffffff' : '#8a9aa4', h: '#c8c4d0', A: '#767b94', D: '#3a3c5e', m: '#26244a' }, false, { glow: on ? 'W' : '', rim: RIM });
 export const frameSpr = cords => sprite('frame' + Math.min(cords, 3), ART.FRAME,
-  { k: INK, h: '#cfc6bc', a: '#8e939c', A: '#4a4a66', 1: cords ? '#d8a0ff' : null, 2: cords > 1 ? '#d8a0ff' : null }, false, { rim: RIM });
+  { k: INK, h: '#cfc6bc', a: '#8e939c', A: '#4a4a66', m: '#2a2620', 1: cords ? '#d8a0ff' : null, 2: cords > 1 ? '#d8a0ff' : null }, false, { rim: RIM });
 // what the city kept (LORE.md): a small thing left in the street, drawn by the kind of district it stands in
 const REMNANT = {
   plaza: ['shoes', { k: INK, h: '#e0c49c', a: '#a07a54', A: '#6a4a3a' }],                        // a pair of shoes
