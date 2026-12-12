@@ -1581,6 +1581,46 @@ class Battle {
         g.fillStyle(0x5a6e34, 1); for (let i = 0; i < 4; i++) g.fillRect(X + 4 + Math.floor(r() * 3) * 5, Y + 3 + Math.floor(r() * 2) * 4, 1, 1);
       }
     }
+    // larger ground marks, a kind for each district: downtown's crossings and lane arrows, the ruins' scorch and glass,
+    // the yard's rail spurs and rust, the plaza's mosaics and leaf drifts. Only paint: nothing here stops a rig
+    for (const s of spots(160000)) {
+      if (!open(s.x, s.y, 30)) continue;
+      const k = districtOf(s.x, s.y), X = P(s.x), Y = P(s.y), v = r() < 0.5;
+      if (k === 'downtown') {
+        if (r() < 0.6) { g.fillStyle(0xc8c0a8, 0.32); for (let i = 0; i < 6; i++) v ? g.fillRect(X + i * 4, Y, 2, 12) : g.fillRect(X, Y + i * 4, 12, 2); }
+        else { g.fillStyle(0xd8c890, 0.35); g.fillRect(X, Y, 1, 8); g.fillRect(X - 1, Y + 1, 3, 1); g.fillRect(X - 2, Y + 2, 5, 1); }
+        for (let i = 0; i < 5; i++) { g.fillStyle([0xd8d0b8, 0xa8a090, 0xc86a3a][Math.floor(r() * 3)], 0.7); g.fillRect(X + Math.round((r() - 0.5) * 30), Y + Math.round((r() - 0.5) * 20), 2, 1); }
+      } else if (k === 'ruins') {
+        if (r() < 0.6) {   // a scorch mark, darkest in the middle
+          const R = 5 + Math.floor(r() * 5);
+          for (let i = 0; i < R * R * 2; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * R; g.fillStyle(0x0e0b08, 0.55 * (1 - d / R) + 0.1); g.fillRect(X + Math.round(Math.cos(a) * d), Y + Math.round(Math.sin(a) * d * 0.7), 1, 1); }
+        } else for (let i = 0; i < 10; i++) { g.fillStyle(r() < 0.5 ? 0x8ab0c8 : 0x5a7a8a, 0.8); g.fillRect(X + Math.round((r() - 0.5) * 14), Y + Math.round((r() - 0.5) * 8), 1, 1); }
+      } else if (k === 'yard') {
+        if (r() < 0.55) {   // a stretch of rail, half sunk, its ties rotting
+          const L = 30 + Math.floor(r() * 30);
+          g.fillStyle(0x3a2e22, 0.85); for (let i = 0; i < L; i += 3) v ? g.fillRect(X - 1, Y + i, 7, 1) : g.fillRect(X + i, Y - 1, 1, 7);
+          g.fillStyle(0x6a5a4a, 0.9); if (v) { g.fillRect(X, Y, 1, L); g.fillRect(X + 4, Y, 1, L); } else { g.fillRect(X, Y, L, 1); g.fillRect(X, Y + 4, L, 1); }
+        } else { const R = 4 + Math.floor(r() * 4); for (let i = 0; i < R * R * 2; i++) { g.fillStyle(r() < 0.5 ? 0x6a3a1e : 0x8a4a24, 0.35); g.fillRect(X + Math.round((r() - 0.5) * 2 * R), Y + Math.round((r() - 0.5) * R), 1, 1); } }
+      } else if (k === 'plaza') {
+        if (r() < 0.5) {   // a mosaic rosette, tiles missing
+          const R = 6 + Math.floor(r() * 4);
+          for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+            const d = Math.hypot(i, j); if (d > R || r() < 0.25) continue;
+            g.fillStyle(d > R - 1.5 ? 0x8a6a3a : (Math.floor(d / 2) + (Math.atan2(j, i) * 8 / Math.PI | 0)) % 2 ? 0x9a8a6a : 0x5a6a7a, 0.6); g.fillRect(X + i, Y + j, 1, 1);
+          }
+        } else for (let i = 0; i < 26; i++) { g.fillStyle([0x8a5a24, 0xa86a2a, 0x6a4a1e, 0xb88a3a][Math.floor(r() * 4)], 0.85); g.fillRect(X + Math.round((r() - 0.5) * 24), Y + Math.round((r() - 0.5) * 10), 1, 1); }
+      }
+    }
+    // patches that cross district lines: grass taking a street back, and drifts of ash and grit off the burnt city
+    for (const s of spots(220000)) {
+      const R = 8 + Math.floor(r() * 10), grass = r() < 0.6;
+      for (let i = 0; i < R * R * 1.6; i++) {
+        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * R, x = s.x + Math.cos(a) * d * U, y = s.y + Math.sin(a) * d * U * 0.6;
+        if (!open(x, y, 2)) continue;
+        g.fillStyle(grass ? [0x3e5228, 0x4e6a30, 0x5a6e34][Math.floor(r() * 3)] : [0x6a645a, 0x7a7266, 0x56504a][Math.floor(r() * 3)], grass ? 0.75 : 0.4);
+        g.fillRect(P(x), P(y), 1, 1);
+      }
+    }
     for (const s of spots(450000)) {
       const X = P(s.x), Y = P(s.y), R2 = 3 + Math.floor(r() * 3);
       g.fillStyle(0x5a4a38, 0.6); g.fillRect(X - R2 - 1, Y - R2 + 1, R2 * 2 + 3, R2 * 2 - 1); g.fillRect(X - R2 + 1, Y - R2 - 1, R2 * 2 - 1, R2 * 2 + 3);
@@ -1775,15 +1815,15 @@ class Battle {
     // (entries come from a pool kept across frames: walls and crates, most of the list, are plain bitmaps drawn at a
     // spot, with no closure each; the rest draw with fn)
     const pool = this.drawPool, sortables = this.drawList; sortables.length = 0;
-    const put = (y, fn, img = null, dx = 0, dy = 0, spr = false) => {
+    const put = (y, fn, img = null, dx = 0, dy = 0) => {
       const e = pool[sortables.length] ||= {};
-      e.y = y; e.fn = fn; e.img = img; e.dx = dx; e.dy = dy; e.spr = spr;
+      e.y = y; e.fn = fn; e.img = img; e.dx = dx; e.dy = dy;
       sortables.push(e);
     };
     this.wallsIn(vx0, vy0, vx1, vy1, wl => { const o = this.wallPic(wl, U); put(o.depth, null, o.c, o.x, o.y); });
     st.crates.forEach(cr => {
       const cs = (cr.v ? vaultSpr : crateSpr)(cr.open);
-      put(cr.y / U, null, cs, P(cr.x) - Math.round(cs.width / 2), P(cr.y) + 3 - cs.height, true);   // (where drawSpr puts it)
+      put(cr.y / U, null, cs, P(cr.x) - Math.round(cs.width / 2), P(cr.y) + 3 - cs.height);   // (where drawSpr puts it)
     });
     // contracts' things (state.marks): the Exit Four rig, the hauler, the relay masts, the old frame, the crate at the east door
     const inView = m => m.x > vx0 - 60 && m.x < vx1 + 60 && m.y > vy0 - 60 && m.y < vy1 + 60;
@@ -1896,7 +1936,7 @@ class Battle {
     sortables.sort((a, b) => a.y - b.y);
     for (const s of sortables) {
       if (s.fn) s.fn();
-      else { if (s.spr) c.globalAlpha = 1; c.drawImage(s.img, s.dx, s.dy); }
+      else { c.globalAlpha = 1; c.drawImage(s.img, s.dx, s.dy); }   // (walls too: a closure before it may have left the alpha low, fading the wall)
       s.fn = s.img = null;   // (so the pool keeps none of this frame's closures or bitmaps alive)
     }
 

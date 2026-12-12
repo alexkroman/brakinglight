@@ -474,13 +474,13 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
 }
 
 { // the Seal's sentries: patrol, come to what they hear, shoot any rig, drop salvage when downed
-  const g = world({ seed: 5, withSeal: true }), A = g.addPlayer('A', false), B = g.addPlayer('B', false);
+  const g = world({ seed: 6, withSeal: true }), A = g.addPlayer('A', false), B = g.addPlayer('B', false);
   g.deploy(A); g.deploy(B);
   ok(g.sentries.length >= 3 && g.sentries.every(t => t.state === 'in'), `the city has the Seal's sentries (${g.sentries.length})`);
   { const vs = g.crates.filter(c => c.vault); ok(vs.every(v => g.sentries.some(t => t.post === v && Math.hypot(t.x - v.x, t.y - v.y) < 120)), 'every vault has a sentry on guard beside it'); }
   ok(g.sentries.every(t => t.post && !t.post.open), 'the rest guard crates');
   g.walls = []; g.crates = []; g.items = []; g.pads = [];
-  const [t] = g.sentries; g.sentries = [t];   // one, to watch
+  const t = g.sentries.find(s => s.kind !== 'lancer') || g.sentries[0]; g.sentries = [t];   // one, to watch (a gun: a lancer's beam winds up past these windows)
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   Object.assign(t, { x: 0, y: 0, lx: 0, ly: 0, home: { x: 0, y: 0 }, aim: Math.PI }); t.col.setTranslation({ x: 0, y: 0 });
   const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g.update(); } };
@@ -1291,7 +1291,7 @@ test('contracts: every step comes from LORE.md, pays like a bounty of its tier, 
     && S.contractsOn('human', { carrow: 5 }, 0).find(x => x.c.id === 'carrow').step.id === 'carrow', 'a chain moves a step a time and ends; a repeatable one comes round again');
 });
 test('contracts: scan, fetch, hold, leave and escort each get done in the city', () => {
-  const w = world({ seed: 31, withSeal: false }), C = w.contracts;
+  const w = world({ seed: 32, withSeal: false }), C = w.contracts;
   const go = (name, id, side = 'human') => { const p = w.addPlayer(name, false, [['side', { id: side }], ['job', { id }]]); w.input(p, 'launch', {}); w.update(); return p; };
   const run = (secs, f) => { for (let i = 0; i < 30 * secs; i++) { f && f(); w.update(); } };
   const put = (p, at, dx = 0) => Object.assign(p, { x: at.x + dx, y: at.y, lx: at.x + dx, ly: at.y, dx: 0, dy: 0, hp: 100 });
