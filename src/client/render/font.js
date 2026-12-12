@@ -65,19 +65,27 @@ export const fade = (now, t0, len) => Math.max(0, 1 - (now - t0) / len);
 // once: a key; only the first (most important) label with it is drawn.
 // blocks: rects [x, y, w, h] no label may cover (the HUD, edge markers, rigs' health bars). A label whose place is
 // well outside the view (behind the thumb sticks, say) isn't pulled in: it would point at the wrong thing.
+// Labels under QUIET (places, crate hints, far sentries) are drawn dimmer, and only the QUIET_MAX most important of
+// them a frame: rigs, threats and what you're doing stay loud, the scenery stays a whisper.
+const QUIET = 50, QUIET_MAX = 3;
 export function layText(c, labels, x0, y0, x1, y1, blocks = []) {
   labels.sort((a, b) => b[4] - a[4]);
   const placed = [...blocks], seen = new Set();
-  for (const [x, y, s, col, , once] of labels) {
+  let quiet = 0;
+  for (const [x, y, s, col, pri, once] of labels) {
     if (y < y0 - 6 || y > y1 + 2 || x < x0 - 6 || x > x1 + 6) continue;
     if (once && seen.has(once)) continue;
+    const low = pri < QUIET;
+    if (low && quiet >= QUIET_MAX) break;   // (sorted: everything after is quieter still)
     const w = clean(s).length * 4 + 1, h = 7;
     const lx = Math.max(x0 + 1, Math.min(x1 - w - 1, Math.round(x - w / 2)));
     for (const dy of [0, -7, 7]) {
       const ly = Math.max(y0 + 1, Math.min(y1 - h - 1, y + dy));
       if (placed.some(r => lx < r[0] + r[2] && r[0] < lx + w && ly < r[1] + r[3] && r[1] < ly + h)) continue;
       placed.push([lx, ly, w, h]);
+      if (low) { quiet++; c.globalAlpha = 0.7; }
       canvasText(c, s, lx + 1, ly + 1, 1, col);
+      c.globalAlpha = 1;
       if (once) seen.add(once);
       break;
     }

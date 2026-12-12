@@ -410,12 +410,12 @@ const screenW = () => document.documentElement.clientWidth, screenH = () => docu
 // The sticks and the Equip button run on pointer events, which still fire.
 // Touches on the game's canvas and touch sticks are left to their own handlers.
 // (the launch panel and the full-screen panels scroll, so their touches keep their default: a drag scrolls them)
-const noDefault = e => { if (e.cancelable && (!e.target.closest || !(e.target.closest('#builds,#archive,#modbench,#workshop,#sticks') || e.target.tagName === 'CANVAS'))) e.preventDefault(); };
+const noDefault = e => { if (e.cancelable && (!e.target.closest || !(e.target.closest('#builds,#archive,#modbench,#workshop,#sticks,#offer .tabs') || e.target.tagName === 'CANVAS'))) e.preventDefault(); };
 for (const ev of ['touchstart', 'touchmove', 'touchend', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend']) addEventListener(ev, noDefault, { passive: false, capture: true });
 // buttons fire on pointerdown (quick, in a fight), but in a list that scrolls a thumb that lands on a button to drag the
 // list would press it: there, a touch on a button only counts when the finger lifts without having scrolled (the browser
 // cancels the touch once it turns into a scroll). Mouse clicks and scripted taps go straight through.
-const SCROLLS = '#builds,#archive,#modbench,#workshop';
+const SCROLLS = '#builds,#archive,#modbench,#workshop,#offer .tabs';   // (the loot card's tabs: one row you swipe)
 let heldTap = null, replaying = false;
 addEventListener('pointerdown', e => {
   if (replaying || e.pointerType !== 'touch' || !e.target.closest) return;
@@ -1987,6 +1987,7 @@ class Battle {
         const t = pos(lock), TX = Math.round(t.rx / U), TY = Math.round(t.ry / U) - 3;
         a = Math.atan2(TY - Y, TX - X); rr = Math.hypot(TX - X, TY - Y) - 6;
         const k = (crit ? 6 : 7) + (Math.floor(now / 120) % 2), col = crit ? '#ffd23f' : '#ff5a3a';
+        blocks.push([TX - 9 + ox, TY - 9 + oy, 19, 19]);   // (no world text across your target's brackets)
         for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { fillR(c, TX + sx * k - (sx > 0 ? 2 : 0), TY + sy * k, 3, 1, col); fillR(c, TX + sx * k, TY + sy * k - (sy > 0 ? 2 : 0), 1, 3, col); }
       }
       const al = lock ? 0.85 : 0.55;
@@ -2077,7 +2078,9 @@ class Battle {
     this.floaters = this.floaters.filter(fl => {
       const k = (now - fl.t0) / 1300; if (k >= 1) return false;
       c.globalAlpha = 1 - k;
-      canvasText(c, fl.s, fl.x, Math.round(fl.y - 22 * (1 - (1 - k) ** 3)), 1, fl.col, 'center');
+      const fy = Math.round(fl.y - 22 * (1 - (1 - k) ** 3)), fw = clean(fl.s).length * 4 + 1;
+      canvasText(c, fl.s, fl.x, fy, 1, fl.col, 'center');
+      blocks.push([Math.round(fl.x - fw / 2) + ox, fy + oy, fw, 7]);   // (ARMOR BROKEN and the like: labels step round it, not over it)
       return true;
     });
     c.globalAlpha = 1;
@@ -2143,18 +2146,23 @@ class Battle {
     };
     const placedLabels = [], hudR = hudBoxes().map(el => [el.left / PX, el.top / PX, el.width / PX, el.height / PX]);
     blocks.push(...hudR);
+    // at most EDGE_MAX of them (in the order below: the pad first), and one with no clear spot is left
+    // off: its marker on the edge still points the way
+    const EDGE_MAX = 3;
     const edgeLabel = (str, mx, y, col) => {
+      if (placedLabels.length >= EDGE_MAX) return;
       const tw = clean(str).length * 4 - 1, cx = S.clamp(mx, X0 + tw / 2 + 4, X1 - tw / 2 - 4);
       let ly = y;
       // Keep top-right labels clear of minimap + killfeed
       if (cx > X1 - 68 && ly < 64) ly = Math.max(ly, 64);
-      for (let k = 0; k < 8; k++) {
+      let clear = false;
+      for (let k = 0; k < 4 && !clear; k++) {   // (a few rows at most: further, it would be in the middle of the field, by your rig)
         const lx = cx - tw / 2 - 2;
         const hit = placedLabels.some(b => Math.abs(cx - b.x) < (tw + b.w) / 2 + 4 && Math.abs(ly - b.y) < 9)
           || hudR.some(r => lx < r[0] + r[2] && r[0] < lx + tw + 4 && ly - 1 < r[1] + r[3] && r[1] < ly + 6);   // (not under the HUD's plates and notes)
-        if (!hit) break;
-        ly += ly < LH / 2 ? 9 : -9;
+        if (!hit) clear = true; else ly += ly < LH / 2 ? 9 : -9;
       }
+      if (!clear) return;
       placedLabels.push({ x: cx, y: ly, w: tw }); blocks.push([Math.round(cx - tw / 2 - 2), ly - 1, tw + 4, 7]);
       fillR(c, Math.round(cx - tw / 2 - 2), ly - 1, tw + 4, 7, '#0b0a08', 0.76); c.globalAlpha = 1;
       canvasText(c, str, cx, ly, 1, col, 'center');
@@ -2284,7 +2292,7 @@ class Battle {
     const team = myTeam(), mine = new Set([clean(pilotName())]);
     players.forEach(p => { if (p.id !== me && p.team && p.team === team) mine.add(clean(p.name)); });   // (crewmate(), with the team looked up once)
     const names = [...mine], keepNews = f => pref.feedAll || names.some(n => n && f.includes(n)) || /EVACUAT|CLOSED/.test(f);
-    const feed = [...st.feed.toArray().filter(keepNews), ...this.news.map(n => n.text).filter(f => pref.feedAll || !/: (BARRAGE ARMED|LOCKDOWN)$/.test(f))].slice(live ? -4 : -2);
+    const feed = [...st.feed.toArray().filter(keepNews), ...this.news.map(n => n.text).filter(f => pref.feedAll || !/: (BARRAGE ARMED|LOCKDOWN)$/.test(f))].slice(-2);
     const cutShow = !linkDown && now - this.cutT < this.cutLen && this.cutLabel ? this.cutLabel : '';
     const crack = now - this.crackT < 500 && blink;
     const pad = live ? padNear : null;
@@ -2305,15 +2313,15 @@ class Battle {
     const matsN = live ? (self.mats || 0) : 0, usedBag = live ? S.bagUsed(self.salvage, self.relics, matsN) + cargoN : 0, cap = S.bagCap(activeRigMods), isFull = usedBag >= cap;
     const padFar = pad ? Math.round(Math.hypot(pad.x - self.x, pad.y - self.y) / 100) * 100 : 0;
     // the top box says one thing, and only when it matters: the lift's distance is already on its marker at the screen's edge
-    const [dirTxt, dirCol] = self.ext > 0 ? ['HOLD THE PAD!', '#8ce36a'] : isFull ? ['BAG FULL: GO TO A LIFT', blink ? '#ff9f1c' : '#ffd27a']
+    const [dirTxt, dirCol] = self.ext > 0 ? ['HOLD THE PAD!', '#8ce36a'] : isFull ? ['BAG FULL: GO TO LIFT', blink ? '#ff9f1c' : '#ffd27a']
       : self.cp > 0 && draining && lj0 ? [`${lj0.goal === 'hold' ? 'BACK IN THE RING' : lj0.goal === 'scan' ? 'GET IT BACK IN FRAME' : 'GET BACK TO IT'}: ${self.cp}%`, blink ? '#ff9f1c' : '#ffd27a']
       : self.cp > 0 && cpLabel(launchedJob, self) ? [`${cpLabel(launchedJob, self)} ${self.cp}%`, '#7fe0ff']
       : lj0 && lj0.goal === 'scan' && lj0.at === 'warden' && !st.wup ? [st.wback ? `THE WARDEN IS GONE: BACK IN ${clockOf(st.wback)}` : 'THE WARDEN IS GONE', '#ffbf3f']
       : lj0 && lj0.goal === 'scan' && (lj0.at === 'sentry' || lj0.at === 'rig') && !self.tk ? [lj0.at === 'rig' ? 'NO RIG NEAR: GO HUNTING' : `NO ${(lj0.kind || 'SENTRY').toUpperCase()} IN THE CITY YET`, '#ffd27a']
       : haulDue ? [`THE ${st.haulW ? 'WATER TRUCK' : 'COPPER CART'} SETS OUT IN ${clockOf(haulDue)}`, '#7fc8ff']
-      : pad && pad.call && padFar <= 900 ? [`LIFT CALLED ${padFar}M AWAY`, '#bff8ff']
-      : gotStepCargo(lj0, myCargo) ? ['GET IT OUT: A GREEN PAD', '#7fe0ff']   // (got it: what's left is the lift)
-      : firstRun() ? [launchedJob && launchedJob.type && launchedJob.type !== 'haul' && !jobDone ? 'DO THE MISSION, THEN A GREEN PAD' : 'LOOT, THEN A GREEN PAD', '#d8c8a8'] : ['', ''];
+      : pad && pad.call && padFar <= 900 ? [`LIFT CALLED · ${padFar}M`, '#bff8ff']
+      : gotStepCargo(lj0, myCargo) ? ['NOW: A GREEN PAD', '#7fe0ff']   // (got it: what's left is the lift)
+      : firstRun() ? [launchedJob && launchedJob.type && launchedJob.type !== 'haul' && !jobDone ? 'MISSION → GREEN PAD' : 'LOOT → GREEN PAD', '#d8c8a8'] : ['', ''];
     const myMods = live ? S.cleanMods(self.mods) : [], curW = live ? S.weaponStats(self.weapon, myMods) : null;
     const tierMap = { [self.weapon]: self.wt || 1, [self.armor]: self.at || 1, [self.gadget]: self.gt || 1 }, meFx = S.rigModEffects(activeRigMods);
     const kitRows = live && GEAR[self.weapon] ? [self.weapon] : [];   // (just the gun and its ammo: armor is the blue bar, the rest is on the loot card)
@@ -2355,13 +2363,13 @@ class Battle {
               return html`<div style="color:${ti === 3 ? '#ffd23f' : GEAR[v].color}">${GEAR[v].name}${tierShort(ti)}${maxMag ? html`<span class="ammo" style="color:${self.rl ? (blink ? '#ffd27a' : '#a89f8e') : empty ? '#ff9a5a' : '#e8dcc0'}">${self.rl ? 'RELOAD' : `${self.ammo}/${maxMag}`}</span>` : nothing}</div>`;
             })}
           </div>
-          <div class="bag-row" style="--per:${cap > 12 ? Math.ceil(cap / 2) : cap}">${Array.from({ length: cap }, (_, i, _a, safeN = self.relics || matsN ? 1 : Math.ceil(S.POCKET / S.STACK)) => {   // the safe pocket: a relic or material, else its salvage slots
+          <div class="bag-line"><div class="bag-row">${Array.from({ length: cap }, (_, i, _a, safeN = self.relics || matsN ? 1 : Math.ceil(S.POCKET / S.STACK)) => {   // the safe pocket: a relic or material, else its salvage slots
             if (i < self.relics) return html`<span class="slot relic ${i === 0 ? 'safe' : ''}"><i></i></span>`;
             if (i < self.relics + matsN) return html`<span class="slot mat ${i === 0 ? 'safe' : ''}"><i></i></span>`;
             if (i >= usedBag - cargoN && i < usedBag) return html`<span class="slot cargo"><i></i></span>`;
             if (i < usedBag) { const f = Math.min(1, (self.salvage - (i - self.relics - matsN) * S.STACK) / S.STACK); return html`<span class="slot ${i < safeN ? 'safe' : ''}"><i style="height:${Math.round(f * 100)}%"></i></span>`; }
             return html`<span class="slot ${i < safeN ? 'safe' : ''}"></span>`;
-          })}</div>
+          })}</div><span class="bag-n" style="color:${isFull ? '#ffd27a' : '#a89f8e'}">${usedBag}/${cap}</span></div>
           <div class="info">
             <span style="color:${isFull ? (blink ? '#ff9f1c' : '#ffd27a') : '#e8b830'}">${isFull ? `SALVAGE ${self.salvage} · BAG FULL!` : `SALVAGE ${self.salvage}`}</span>
             ${self.cores > 0 ? html`<span style="color:#7fe0ff">CORES ${self.cores}</span>` : nothing}
