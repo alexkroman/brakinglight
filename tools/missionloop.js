@@ -80,7 +80,7 @@ export async function measure({ minutes = 8, seed = 1, missions = true, warmup =
     },
   });
   for (const r of runs) for (const ty of r.crossed) crossedTypes[ty] = (crossedTypes[ty] || 0) + 1;
-  return { runs: runs.map(r => ({ life: r.life, met: r.met.size / (r.life / 60), fights: r.fights / (r.life / 60), places: r.places.size, lull: r.lull / r.life, beats: [...r.beats].filter(b => b !== 'mission').length, crossed: r.crossed.size > 0 })), crossedTypes, spots };
+  return { runs: runs.map(r => ({ life: r.life, met: r.met.size / (r.life / 60), fights: r.fights / (r.life / 60), places: r.places.size, lull: r.lull / r.life, beats: [...r.beats].filter(b => b !== 'mission').length, crossed: r.crossed.size > 0, kinds: [...r.beats] })), crossedTypes, spots };
 }
 
 // one city in a process of its own (the cities are independent: compare() runs them side by side, a core each)
@@ -109,6 +109,7 @@ export async function compare({ minutes = 8, seeds = [1, 2], procs = os.availabl
     return {
       n: R.length, met: avg(R.map(r => r.met)), fights: avg(R.map(r => r.fights)), places: avg(R.map(r => r.places)),
       lull: avg(R.map(r => r.lull)), beats: avg(R.map(r => r.beats)), crossed: share(r => r.crossed),
+      kinds: Object.fromEntries(['rig', 'fight', 'seal', 'crate', 'hauler', 'district'].map(k => [k, share(r => r.kinds.includes(k))])),
       crossedTypes: all.crossedTypes, topSpot: spotTot ? Math.max(...Object.values(all.spots)) / spotTot : 0,
     };
   };
@@ -121,6 +122,7 @@ export function report({ on, off }) {
   return [
     `${'probe runs (bots that never take a mission)'.padEnd(36)}  missions on   missions off`,
     ...rows.map(([name, k]) => `${name.padEnd(36)}  ${f(on[k]).padStart(11)}  ${f(off[k]).padStart(13)}`),
+    `runs with each kind of beat (on / off): ${Object.keys(on.kinds).map(k => `${k} ${(100 * on.kinds[k]).toFixed(0)}/${(100 * off.kinds[k]).toFixed(0)}%`).join(', ')}`,
     `mission types crossed: ${Object.entries(on.crossedTypes).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}`,
     `busiest district's share of the rigs in the field: ${(100 * on.topSpot).toFixed(0)}% with missions, ${(100 * off.topSpot).toFixed(0)}% without`,
   ];

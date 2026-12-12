@@ -461,12 +461,11 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     events.push(['J', p.id, p.jobPaid, j.name, out ? 'paid' : 'half', j.tier]);
   }
   // a bot takes one of the offers too, the one that suits how it plays, then plays for it (planFor)
-  const FIT = { hunter: { kills: 4, sentries: 3, warden: 3 }, looter: { crates: 3, banked: 2, full: 2, vaults: 2, relics: 2, fast: 2, unhurt: 2, clean: 2 }, camper: { kills: 2, banked: 2, warden: 1 } };
   const tierPull = day => (!day ? [1, 1, 1] : day <= 3 ? [3, 2, 0.25] : day <= 10 ? [2, 2, 0.5] : [1, 1.25, 2.5]);
   function botJob(b) {
     if (!(typeof botJobs === 'function' ? botJobs(b) : botJobs)) return null;   // (no mission: it plays its style, planFor)
     const steps = S.CONTRACT_STEPS.filter(s => S.forSide(s, b.side) && (b.day || 0) >= ((S.contractById(s.contract) || {}).from || 0) / 2);
-    const all = [...S.bountiesOn(offerAt(), b.side), ...steps], fit = FIT[b.style] || {}, pull = tierPull(b.day);
+    const all = [...S.bountiesOn(offerAt(), b.side), ...steps], fit = T.BOT_FIT[b.style] || {}, pull = tierPull(b.day);
     const offers = wardenOut() ? all : all.filter(o => !S.needsWarden(o));   // (nothing about the Warden while it's down)
     const w = offers.map(o => (o.contract ? T.BOT_CONTRACT : 1) * (fit[o.goal] || 1) * (pull[o.tier] ?? 1));
     let r = random() * w.reduce((t, v) => t + v, 0);

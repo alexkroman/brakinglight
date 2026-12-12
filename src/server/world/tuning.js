@@ -75,6 +75,10 @@ export const T = {
                         // (Lower since the dash went: nobody can burst out of a ring or a beam any more)
   BOT_GREED: [1350, 1800],
   BOT_CONTRACT: 0.15,   // how often a bot takes a contract step instead of one of the three bounties (each step weighs this much against a bounty's 1)
+  // which bounty a bot of each style takes: a goal's weight against 1 (botJob). (unhurt and clean make a bot pacifist,
+  // relics has it avoid fights to get out: the rigs it meets get fewer fights. Weighing those less didn't give the rigs
+  // around more fights, though: npm run missionloop -- 8 12)
+  BOT_FIT: { hunter: { kills: 4, sentries: 3, warden: 3 }, looter: { crates: 3, banked: 2, full: 2, vaults: 2, relics: 2, fast: 2, unhurt: 2, clean: 2 }, camper: { kills: 2, banked: 2, warden: 1 } },
   SEAL: { per: 0.7, hp: 280, speed: 0.62, patrol: 0.6, sight: 300, hear: 650, vault: 900, call: 1300, respond: 0.3, acquire: 0.5, guard: 140, leash: 450,
     W: { range: 280, dmg: 5.5, rate: 1.6, spread: 0.06, speed: 650, hold: 0.6, mag: 8, reload: 2.2 }, salvage: [27, 45], respawn: 45, coreChance: 0.105, answer: 60, link: 650, rally: 4, retreat: 0.35 },
   // the Seal's kinds (SENTRY_KINDS): each overrides SEAL's numbers (and its gun's). w: share of the Seal's posts; pack: how many hold a post.
