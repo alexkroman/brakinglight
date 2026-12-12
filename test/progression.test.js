@@ -67,7 +67,7 @@ target('new players hold their own (a third of fights in the city) and veterans 
 // ---------- every purchase is felt ----------
 const pt = r => (r.winner === 'A' ? 1 : r.winner === 'draw' ? 0.5 : 0);
 const rand = S.seeded(21), arenas = [D.makeArena([], 21), D.makeArena(D.COVER_WALLS, 22)];
-function duel(a, b, n = 60) {   // a and b: kits for the same gun across guns, ranges and arenas
+function duel(a, b, n = 240) {   // a and b: kits for the same gun across guns, ranges and arenas (240: with 60, a purchase worth ~57% read anywhere from 49% to 59% from luck alone)
   let w = 0; const guns = ['rifle', 'smg', 'scatter', 'rail', 'chorus', 'pod'];
   for (let i = 0; i < n; i++) {
     const weapon = guns[i % guns.length], range = [130, 220, 320][i % 3];

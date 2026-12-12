@@ -1,6 +1,7 @@
 // Procedural city generation (districts & cover), Recast WASM initialization, and navmesh geometry.
 import * as S from '../../shared/sim.js';
 import { T } from './tuning.js';
+import { weighted } from './helpers.js';
 
 let Recast = null;
 export async function init() {
@@ -43,12 +44,11 @@ function rectGrid(cell = 256) {
 // the city's districts: a jittered grid of DISTRICT-sized cells (at least 2 by 2), the kinds dealt at random (more
 // blocks and ruins than yards and plazas)
 const DISTRICT = 1300, KINDS = { downtown: 3, ruins: 3, yard: 2, plaza: 1.5 };
-const weightedKey = (o, random) => { let r = random() * Object.values(o).reduce((s, v) => s + v, 0); for (const [k, v] of Object.entries(o)) if ((r -= v) < 0) return k; return Object.keys(o)[0]; };
 function districtsFor(lim, random) {
   const rand = (a, b) => a + random() * (b - a);
   const n = Math.max(2, Math.round((2 * lim) / DISTRICT)), cell = (2 * lim) / n, out = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const k = weightedKey(KINDS, random);
+    const k = weighted(Object.keys(KINDS), k => KINDS[k], random);
     out.push({ x: -lim + cell * (i + rand(0.3, 0.7)), y: -lim + cell * (j + rand(0.3, 0.7)), k });
   }
   return out;
@@ -61,7 +61,7 @@ export function generateCityWalls(half, random) {
   const inside = r => r.x > -lim && r.y > -lim && r.x + r.w < lim && r.y + r.h < lim;
   const centres = districtsFor(lim, random);
   const districtAt = S.districtLookup(centres);
-  const weighted = o => weightedKey(o, random);
+  const weightedKey = o => weighted(Object.keys(o), k => o[k], random);
   const flip = (vert, L, T_) => (vert ? [T_, L] : [L, T_]);
   const piece = (kind, x, y) => {
     const v = random() < 0.5;
@@ -109,7 +109,7 @@ export function generateCityWalls(half, random) {
   for (let tries = 0, area = 0; area < want && tries < 12000 * scale; tries++) {
     const x = rand(-lim, lim - 120), y = rand(-lim, lim - 120), d = districtAt(x, y);
     if (d === 'plaza' && random() < 0.6) continue;
-    const rs = piece(weighted(DISTRICTS[d]), x, y);
+    const rs = piece(weightedKey(DISTRICTS[d]), x, y);
     if (!place(rs)) continue;
     const x0 = Math.min(...rs.map(r => r.x)), y0 = Math.min(...rs.map(r => r.y));
     area += Math.max(7000, (Math.max(...rs.map(r => r.x + r.w)) - x0) * (Math.max(...rs.map(r => r.y + r.h)) - y0));

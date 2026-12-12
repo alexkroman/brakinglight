@@ -186,7 +186,8 @@ export class WorldRoom extends Room {
   }
 
   // what each phone sees of the world: what's near its drone (where it was last, when it's not in the field)
-  views() {
+  // only: just that phone (one that's joining: the rest are seen to at the next even patch)
+  views(only = null) {
     const st = this.state, IN = VIEW * VIEW, OUT = VIEW_OUT2, grid = this.viewGrid, crates = this.crateGrid;
     const put = s => grid.add(s);
     grid.clear(); st.players.forEach(put); st.items.forEach(put); st.sentries.forEach(put);
@@ -198,7 +199,7 @@ export class WorldRoom extends Room {
     for (const k in ps) if (ps[k].team) { const s = st.players.get(k); if (s) bin(crews, ps[k].team, s); }
     let p = null, v = null, seen = null;
     const look = s => { if (seen.has(s)) return; const dx = s.x - p.x, dy = s.y - p.y; if (dx * dx + dy * dy < IN) { v.add(s); seen.add(s); } };
-    for (const client of this.clients) {
+    for (const client of only ? [only] : this.clients) {
       const u = client.userData; v = client.view; if (!u || !v) continue;
       p = u.eye || u.p; seen = u.seen;
       const mine = st.players.get(String(u.p.id)), crew = (u.p.team && crews.get(u.p.team)) || NONE;
@@ -229,7 +230,7 @@ export class WorldRoom extends Room {
     client.view = new StateView();
     client.send('you', { id: p.id });
     mirror(this.world, this.state, this.clients);
-    this.views();
+    this.views(client);
   }
 
   onDrop(client) {

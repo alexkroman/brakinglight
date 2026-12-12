@@ -10,7 +10,7 @@ import * as S from '../src/shared/sim.js';
 import { pct } from './stats.js';
 
 const WEAPONS = Object.keys(G.GEAR).filter(k => G.GEAR[k].slot === 'weapon');
-const LOOT_WEAPONS = G.LOOT.filter(k => G.GEAR[k].slot === 'weapon');
+export const LOOT_WEAPONS = G.LOOT.filter(k => G.GEAR[k].slot === 'weapon');
 const ARMORS = ['', ...Object.keys(G.GEAR).filter(k => G.GEAR[k].slot === 'armor')];
 const GADGETS = ['', 'stim', 'medic'];
 const BUILDS = Object.keys(G.BUILDS);
@@ -164,7 +164,7 @@ function runDuels({ rounds = 2, seed = 101 } = {}) {
   for (let i = 0; i < WEAPONS.length; i++) {
     for (let j = i + 1; j < WEAPONS.length; j++) {
       const wa = WEAPONS[i], wb = WEAPONS[j];
-      const bothLoot = !S.SIDEARMS.includes(wa) && !S.SIDEARMS.includes(wb) && !G.GEAR[wa].boss && !G.GEAR[wb].boss;
+      const bothLoot = LOOT_WEAPONS.includes(wa) && LOOT_WEAPONS.includes(wb);
       for (const range of RANGES) {
         for (const armor of armorsForWeapons) {
           for (let r = 0; r < rounds; r++) {

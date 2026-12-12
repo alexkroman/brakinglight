@@ -3,6 +3,8 @@
 // rode (rigs it took out), hits (shots landing on a rig on the pad), firstHit (seconds in), downed (rigs that went down
 // on the pad), seal (seconds in when a sentry got in range of the pad, or null), gaveUp (rigs that stepped off and
 // lived).
+import { pct } from './stats.js';
+
 // The targets: a lift should usually work, but be a fight. Holding it is risky without being a death trap, sentries
 // answer a good share of calls, and few people give up on the wait.
 const TARGETS = {
@@ -36,8 +38,8 @@ function liftReport(calls, indent = '  ', bots = false) {
     const [lo, hi] = TARGETS[k], v = sc[k], mark = bots && k === 'riders' ? '  (bots never share: judged on people)' : v < lo ? '  LOW' : v > hi ? '  HIGH' : '';
     lines.push(`${indent}${label[k].padEnd(16)}${f(k, v).padStart(6)}   (target ${f(k, lo)}-${f(k, hi)})${mark}`);
   }
-  const hits = calls.filter(c => c.firstHit !== null).map(c => c.firstHit).sort((a, b) => a - b);
-  if (hits.length) lines.push(`${indent}first shot at the pad  median ${hits[Math.floor(hits.length / 2)]} s into the countdown`);
+  const hits = calls.filter(c => c.firstHit !== null).map(c => c.firstHit);
+  if (hits.length) lines.push(`${indent}first shot at the pad  median ${pct(hits, 0.5)} s into the countdown`);
   return lines;
 }
 export { TARGETS, liftScores, liftReport };

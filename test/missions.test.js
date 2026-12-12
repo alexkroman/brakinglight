@@ -87,7 +87,15 @@ test('RETRIEVE: every retrieve mission is got and carried out, and what you carr
 });
 
 test('RECORD: every record mission takes its seconds in sight, no more, and only in sight', () => {
-  const w = world({ seed: 1, withSeal: true }), C = w.contracts;
+  // a city with a sentry of every kind a RECORD step films (which kinds stand in a city is the luck of its seed)
+  const kinds = [...new Set(of('record').filter(m => m.at === 'sentry').map(m => m.kind))];
+  let w = null;
+  for (let seed = 1; seed <= 20 && !w; seed++) {
+    const c = world({ seed, withSeal: true });
+    if (kinds.every(k => c.sentries.some(s => s.state === 'in' && !s.elite && s.kind === k))) w = c; else c.dispose();
+  }
+  assert.ok(w, `a city among the first 20 seeds has one of each of ${kinds.join(', ')} to film`);
+  const C = w.contracts;
   run(w, 1);
   for (const m of of('record')) {
     const p = go(w, m);

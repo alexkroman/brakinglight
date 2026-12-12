@@ -8,7 +8,7 @@ import { T, CALL_ARM, SEARCH_TIME, SEARCH_R, PICKUP_R, GRAB, asBot, COLORS, BOT_
 import {
   STARTER, starterOf, sidearm, keepable, keepableTiers, LOOT, PAID,
   weaponOf, armorOf, moveStatsOf, better, betterMod,
-  bagRoom, bagFull, noRoomFor, shuffleBag, makeGrid, bagCapOf, bagUsed, freshRun,
+  bagRoom, bagFull, noRoomFor, shuffleBag, makeGrid, bagCapOf, bagUsed, freshRun, weighted, shuffle,
 } from './helpers.js';
 import { init, getRecast, generateCityWalls, navGeometry } from './city.js';
 import { botProfile } from './ladder.js';
@@ -16,7 +16,7 @@ import { makeCrowd } from './crowd.js';
 import { plan, roles, goalOf } from './squad.js';
 import { makeDirector } from './director.js';
 import { makeNavAreas, filterFor } from './navareas.js';
-import { makeContracts, CT } from './contracts.js';
+import { makeContracts } from './contracts.js';
 
 const { TICK, STEP: DT, EXTRACT, PAD_R, POCKET, SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS, PERKS, seeded, clamp } = S;
 const {
@@ -54,17 +54,18 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   for (const c of Object.values(KINDS)) if (c.double) c.double = { ...c.double, W: { ...c.W, dmg: c.W.dmg * c.double.dmg } };   // a lancer's second shot
   const classOf = t => (t.elite ? 'warden' : t.kind);   // a sentry's class (the Warden is an elite watcher)
   const cfgOf = t => (t.elite ? WARDEN : KINDS[t.kind] || KINDS.watcher);
-  const pickKind = (only = null) => { const ks = only || S.SENTRY_KINDS, tot = ks.reduce((a, k) => a + (KINDS[k].w || 0), 0); let x = random() * tot; for (const k of ks) if ((x -= KINDS[k].w || 0) < 0) return k; return ks[0]; };
-  let strikes = [], strikeN = 0;
+  const pickKind = (only = null) => weighted(only || S.SENTRY_KINDS, k => KINDS[k].w || 0, random);
+  let strikes = [], strikeN = 0;   // mortar shells on their way down: {x, y, t, r, dmg, own}
   let flares = [], drops = [], dropN = 0;   // flares fired lately ({x, y, t}), and drops on their way down ({x, y, at, to, pack})
   const FLARE = KINDS.watcher.flare;
-  const director = makeDirector(DIRECTOR);   // pacing (director.js)   // mortar shells on their way down: {x, y, t, r, dmg, own}
+  const director = makeDirector(DIRECTOR);   // pacing (director.js)
   const units = makeGrid(), crateGrid = makeGrid(), itemGrid = makeGrid(), noiseGrid = makeGrid();
   let itemGridVer = -1;
   const shift = () => Math.floor(time / T.SHIFT);   // the buyers' bounties change every SHIFT seconds
   const offerAt = () => deal + shift();
 
   const rand = (a, b) => a + random() * (b - a);
+  const stamp = o => ({ x: o.x, y: o.y, t: time });   // where o is, and when (an alert, a sighting, a noise heard)
   const dist2 = (a, b) => { const dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy; };
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const pick = a => a[Math.floor(random() * a.length)];
@@ -110,6 +111,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // the same, for the rigs (or the sentries) still in the field only: fn(o) returning true stops it
   const nearRigs = (x, y, r, fn) => units.each(x, y, r, o => !o.sentry && o.state === 'in' && fn(o));
   const nearSentries = (x, y, r, fn) => units.each(x, y, r, o => o.sentry && o.state === 'in' && fn(o));
+  const addSentry = s => { sentries.push(s); units.add(s); };   // a sentry come into the field mid-step (filed at once)
   // the nearest rig to pt within r (or null)
   function nearestRig(pt, r, skip = null) {
     let best = null, bd = r * r;
@@ -175,7 +177,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     for (const p of [...Object.values(players), ...sentries]) p.col = p.state === 'in' ? S.addDrone(phys, p.x, p.y, p) : null;
     if (crowd) { crowd.destroy(); crowd = null; }
     areas = null;
-    if (C) for (const h of C.bodies()) { h.col = S.addDrone(phys, h.x, h.y, h); h.col.r = h.ward ? CT.WARD.r : CT.HAULER.r; }
+    if (C) for (const h of C.bodies()) { h.col = S.addDrone(phys, h.x, h.y, h); h.col.r = h.cfg.r; }
     if (nav) { nav.destroy(); navMesh.destroy(); }
     if (bytes) navMesh = Recast.importNavMesh(bytes).navMesh;
     else {
@@ -184,7 +186,6 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       navMesh = r.navMesh;
     }
     nav = new Recast.NavMeshQuery(navMesh);
-    if (crowd) crowd.destroy();
     crowd = makeCrowd(Recast, navMesh, { radius: RAIDER_R, speed: SPEED, filters: FILTERS, filterFor });
     filters = FILTERS.map(c => filterFor(Recast, c));
     areas = makeNavAreas(navMesh, nav, AVOID);
@@ -195,7 +196,6 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     return r.success ? r.path.map(c => ({ x: c.x, y: c.z })) : [];
   }
   function dropDrone(p) { if (p.col) { S.removeDrone(phys, p.col); p.col = null; } }
-  // a spot near (x, y) clear of walls by pad, inside the map
   // a random spot that can be walked to, about r round (x, y): a point on the navigation mesh, picked by the world's own
   // random numbers (Recast's generator is reseeded from them, so a seed still replays)
   function randomNear(x, y, r) {
@@ -206,6 +206,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     return freeSpot(x + rand(-r, r), y + rand(-r, r), 20);
   }
+  // a spot near (x, y) clear of walls by pad, inside the map
   function freeSpot(x, y, pad, rnd = random) {
     const lim = half - pad, cx = clamp(x, -lim, lim), cy = clamp(y, -lim, lim);
     if (!inWall(cx, cy, pad)) return { x: cx, y: cy };
@@ -316,8 +317,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (p.bot) {   // a bot stands in for a player some days into the game, with what they'd own (ladder.js)
       const pr = botProfile(random);
       Object.assign(p, { day: pr.day, build: pr.build, plate: pr.plate, bench: pr.bench, rigMods: pr.rigMods, perks: pr.perks, carry: pr.carry, carryTiers: pr.carryTiers, modPick: pr.modPick });
-      const ws = Object.entries(STYLES); let r = random() * ws.reduce((t, [, st]) => t + st.w, 0);
-      p.style = ws.find(([, st]) => (r -= st.w) < 0)?.[0] || ws[0][0];
+      p.style = weighted(Object.keys(STYLES), k => STYLES[k].w, random);
       const st = STYLES[p.style];
       p.born = time;
       p.calm = time + rand(...BOT_CALM) * st.calm; p.calmAt = null; p.calmBy = null; p.calmProg = false; p.greed = rand(...BOT_GREED) * (st.greed || 1) * (0.6 + 0.4 * Math.min(1, (pr.day - 1) / 29));   // a new player leaves with less; a veteran trusts its kit to carry a full bag
@@ -466,8 +466,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const all = [...S.bountiesOn(offerAt(), b.side), ...steps], fit = FIT[b.style] || {}, pull = tierPull(b.day);
     const offers = wardenOut() ? all : all.filter(o => !S.needsWarden(o));   // (nothing about the Warden while it's down)
     const w = offers.map(o => (o.contract ? T.BOT_CONTRACT : 1) * (fit[o.goal] || 1) * (pull[o.tier] ?? 1));
-    let r = random() * w.reduce((t, v) => t + v, 0);
-    return offers.find((o, i) => (r -= w[i]) < 0) || offers[0];
+    return weighted(offers, (o, i) => w[i], random);
   }
   function planFor(b) {
     const j = b.job, st = b.st = { ...(STYLES[b.style] || STYLES.looter) };
@@ -638,8 +637,8 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     if (withSeal) spawnWarden();
     C.place();
-    pads = []; const nP = Math.max(4, Math.round(size * size / PADS.area));
-    for (let i = 0; i < nP; i++) placePad(i, true);
+    pads = [];
+    for (let i = 0; i < padCount(); i++) placePad(i, true);
     ver.items++; ver.crates++; ver.pads++; ver.feed++;
     onWalls(walls, districtsOf);
     indexUnits();   // (deploy looks for the sentries in the grid)
@@ -659,7 +658,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     const nV = Math.max(crates.length ? 1 : 0, Math.round(crates.length * VAULT_SHARE)), apart = size / Math.sqrt(Math.max(1, nV)) * 0.6;
     const vs = [];
-    for (const c of [...crates].sort(() => random() - 0.5)) {
+    for (const c of shuffle([...crates], random)) {
       if (vs.length >= nV) break;
       if (vs.every(v => dist(v, c) > apart)) vs.push(c);
     }
@@ -675,8 +674,10 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
 
   // ---------- extraction pads: each announced, open a while, then shut and somewhere else in the city ----------
+  // how many lift pads the city has (at least 4; more in a bigger city)
+  const padCount = () => Math.max(4, Math.round(size * size / PADS.area));
   function placePad(i, first) {
-    const n = Math.max(4, Math.round(size * size / PADS.area)), apart = size / Math.sqrt(n) * 0.6, lim = half * 0.92;
+    const n = padCount(), apart = size / Math.sqrt(n) * 0.6, lim = half * 0.92;
     let spot = null;
     for (let k = 0; k < 24 && !spot; k++) {
       const s = freeSpot(rand(-lim, lim), rand(-lim, lim), PAD_R);
@@ -736,7 +737,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
           // the Seal answers some lifts: a sentry sent to the pad, for a while
           if (withSeal && director.intensity(on[0]) <= DIRECTOR.hush && !nearSentries(d.x, d.y, 480, () => true) && random() < SEAL.respond) {   // (not for a rig that's just been through a fight: the Director's call)
             const s = makeSentry(null, answerSpawn(d), false, pickKind(['watcher', 'hound', 'lancer']));
-            if (s) { s.home = { x: d.x, y: d.y }; s.alert = { x: d.x, y: d.y, t: time }; s.lift = true; s.until = time + SEAL.answer; sentries.push(s); units.add(s); }
+            if (s) { s.home = { x: d.x, y: d.y }; s.alert = stamp(d); s.lift = true; s.until = time + SEAL.answer; addSentry(s); }
           }
         }
       }
@@ -745,7 +746,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (left >= c.n) {   // the lift's coming: loud, the Seal hears it far off; for a rig just through a fight the Director hushes it to
         c.n++;           // an ordinary noise (only sentries near their own posts hear it, and don't come running as for a lift)
         const hush = on.some(p => director.intensity(p) > DIRECTOR.hush);
-        noise.push(hush ? { x: d.x, y: d.y, t: time, who: on[0] || null } : { x: d.x, y: d.y, t: time, who: on[0] || null, loud: SEAL.call, lift: true });
+        { const n = { x: d.x, y: d.y, t: time, who: on[0] || null }; if (!hush) { n.loud = SEAL.call; n.lift = true; } noise.push(n); }
       }
       for (const p of on) { p.ext = left; p.holding = c; c.held.add(p); c.on.set(p, left); if (p.log) p.log.held += DT; }
       if (c.seal === null && nearSentries(d.x, d.y, SEAL.W.range, q => dist(q, d) < SEAL.W.range)) c.seal = +left.toFixed(1);
@@ -785,7 +786,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // it hears (a gunshot, a vault being cracked, a called lift), and fires on any rig it sees. With no rig anywhere near
   // it stands still. One of them is the Warden, who's back a while after going down, at another vault.
   function postsFor(n) {
-    const vaults = crates.filter(c => c.vault).sort(() => random() - 0.5), rest = crates.filter(c => !c.vault).sort(() => random() - 0.5);
+    const vaults = shuffle(crates.filter(c => c.vault), random), rest = shuffle(crates.filter(c => !c.vault), random);
     const out = [...vaults];
     for (const c of rest) { if (out.length >= n) break; if (out.every(o => dist2(o, c) > 500 * 500)) out.push(c); }
     for (const c of rest) { if (out.length >= n) break; if (!out.includes(c)) out.push(c); }
@@ -832,7 +833,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const post = pick(vs.length ? vs : crates.filter(c => c.vault));
     if (!post) return;
     const t = makeSentry(post, null, true); if (!t) return;
-    sentries.push(t); units.add(t); wardens++; wardenT = null;
+    addSentry(t); wardens++; wardenT = null;
     say(`${t.name} IS GUARDING A VAULT`);
   }
   // where a sentry answering a lift comes from: a few hundred units off the pad, out of every rig's sight
@@ -871,7 +872,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     t.hp -= d; t.hurtT = t.hitT = time; t.awake = true;
     if (t.act === 'flare' && (t.flareHurt += d) >= FLARE.stagger && t.hp > 0) { calmDown(t); t.flareT = time + 4; events.push(['F', t.x | 0, t.y | 0, 3, t.id, 0]); }   // shot off its flare
     if (src && src.log) { src.log.dealt += d; src.log.hits++; }
-    if (src && src.state === 'in' && !src.sentry) { if (!t.tgt) t.acq = 0; t.tgt = src; t.lastHurtBy = src; t.alert = { x: src.x, y: src.y, t: time }; }
+    if (src && src.state === 'in' && !src.sentry) { if (!t.tgt) t.acq = 0; t.tgt = src; t.lastHurtBy = src; t.alert = stamp(src); }
     if (t.hp <= 0) {
       t.state = 'dead'; t.deadT = time; t.tgt = null; t.chargeT = 0; t.act = null; t.lungeN = 0; dropDrone(t); if (src && src.log) src.log.sentries++;
       if (src && !src.sentry) {
@@ -904,7 +905,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     near(t.x, t.y, SEAL.link, o => {
       if (!o.sentry || o === t || o.state !== 'in' || o.tgt) return;
       if (o.pack !== t.pack && dist(o, t) > SEAL.link) return;
-      o.alert = { x: f.x, y: f.y, t: time }; o.awake = true; o.seen = { x: f.x, y: f.y, t: time };
+      o.alert = stamp(f); o.awake = true; o.seen = stamp(f);
     });
   }
   // the flare: a watcher on its post that spots a rig (not one already answering a call, or a dropped one), when no
@@ -913,13 +914,13 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function flare(t) {
     const f = t.tgt && t.tgt.state === 'in' ? t.tgt : null; if (!f) return;
     t.flareT = time + FLARE.every;
-    flares = flares.filter(o => time - o.t < FLARE.every); flares.push({ x: t.x, y: t.y, t: time });
+    flares = flares.filter(o => time - o.t < FLARE.every); flares.push(stamp(t));
     events.push(['F', t.x | 0, t.y | 0, 1, t.id, FLARE.lit]);
     let came = 0;   // every sentry in reach comes (not the Warden: it keeps its vault)
     near(t.x, t.y, FLARE.r, o => {
       if (!o.sentry || o === t || o.elite || o.state !== 'in') return;
       if (o.tgt) { if (o.tgt === f) came++; return; }
-      o.alert = { x: f.x, y: f.y, t: time }; o.seen = { x: f.x, y: f.y, t: time }; o.awake = true; o.lift = true; came++;   // (lift: answering a call, out past its leash)
+      o.alert = stamp(f); o.seen = stamp(f); o.awake = true; o.lift = true; came++;   // (lift: answering a call, out past its leash)
     });
     const live = sentries.filter(o => o.dropped && o.state === 'in').length + drops.length;
     const n = came < FLARE.few ? Math.min(FLARE.drop, FLARE.max - live) : 0, pack = 'drop' + ++dropN;
@@ -939,12 +940,11 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (s) {
         const to = d.to.state === 'in' ? d.to : null, at = to ? { x: to.x, y: to.y } : { x: d.x, y: d.y };
         Object.assign(s, { dropped: true, pack: d.pack, home: { x: d.x, y: d.y }, until: time + FLARE.stay, awake: true, lift: true, alert: { ...at, t: time }, seen: { ...at, t: time } });
-        sentries.push(s); units.add(s);
+        addSentry(s);
       }
       return false;
     });
   }
-  // a mortar's shell: the spot shows to the phones near it, then it lands
   // a shell on its way to (x, y): the spot shows to the phones near it (a ring closing in), then it lands
   function strike(own, x, y, delay, r, dmg) {
     strikes.push({ id: ++strikeN, x, y, t0: time, t: time + delay, r, dmg: dmg * (own.sentry ? SEAL_DMG : DMG), own });
@@ -1006,8 +1006,8 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         t.called = true;
         for (let i = 0; i < P.hounds.n; i++) {
           const h = makeSentry(t.post, freeSpot(t.x + rand(-90, 90), t.y + rand(-90, 90), 20), false, 'hound'); if (!h) break;
-          Object.assign(h, { pack: t, home: { x: t.home.x, y: t.home.y }, until: time + P.hounds.life, awake: true, alert: { x: f.x, y: f.y, t: time } });
-          sentries.push(h); units.add(h);
+          Object.assign(h, { pack: t, home: { x: t.home.x, y: t.home.y }, until: time + P.hounds.life, awake: true, alert: stamp(f) });
+          addSentry(h);
         }
       }
     }
@@ -1109,8 +1109,8 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (best !== t.tgt) { t.acq = 0; if (t.chargeT && !best) calmDown(t); }
       if (best && !t.tgt) rally(t, best);
       t.tgt = best;
-      if (best) { t.alert = { x: best.x, y: best.y, t: time }; t.seen = { x: best.x, y: best.y, t: time }; }
-      else if (hOn) t.alert = { x: h.x, y: h.y, t: time };
+      if (best) { t.alert = stamp(best); t.seen = stamp(best); }
+      else if (hOn) t.alert = stamp(h);
       else if (!t.alert || time - t.alert.t > 1) {
         let n = null, nd = Infinity;
         noiseGrid.each(t.x, t.y, Math.max(cfg.hear, SEAL.call, SEAL.vault), o => {
@@ -1118,7 +1118,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
           const d = dist(o, t);
           if (d < (o.loud || cfg.hear) && (o.lift || leashed(o)) && d < nd) { nd = d; n = o; }
         });
-        if (n) { t.alert = { x: n.x, y: n.y, t: time }; t.lift = !!n.lift; if (cfg.lob) t.seen = { x: n.x, y: n.y, t: time }; }
+        if (n) { t.alert = stamp(n); t.lift = !!n.lift; if (cfg.lob) t.seen = stamp(n); }
       }
       if (random() < 0.1 && time > (t.strafeT || 0)) { t.strafe = -t.strafe; t.strafeT = time + 0.8; }   // it changes sides now and then, not twice in a breath
     }
@@ -1196,12 +1196,13 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     // sight, one another sentry near it is fighting (its spotter) will do
     if (cfg.lob && !t.tgt && (tick + t.id) % 8 === 0) {
       t.spotted = null; let sd = Infinity;
-      for (const o of sentries) {
+      // (the grid was filed at the start of the step: the margin covers how far a sentry has moved since)
+      nearSentries(t.x, t.y, SEAL.link + 100, o => {
         const r = o.tgt;
-        if (o === t || o.state !== 'in' || !r || r.state !== 'in' || dist(o, t) > SEAL.link) continue;
+        if (o === t || !r || r.state !== 'in' || dist(o, t) > SEAL.link) return;
         const d = dist(t, r); if (d > cfg.lob.min && d < cfg.lob.range && d < sd) { sd = d; t.spotted = r; }
-      }
-      if (t.spotted) { t.seen = { x: t.spotted.x, y: t.spotted.y, t: time }; t.awake = true; }
+      });
+      if (t.spotted) { t.seen = stamp(t.spotted); t.awake = true; }
     } else if (t.tgt) t.spotted = null;
     if (cfg.lob && t.seen && time - t.seen.t < cfg.lob.memory && time >= t.lobT) {
       const spot = t.tgt || (t.spotted?.state === 'in' ? t.spotted : null) || t.seen, d = dist(t, spot);
@@ -1517,7 +1518,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       const rd = dist(r, b) || 1, w = (1 - (time - r.t) / MEMORY.wary) * 0.7; ax += (r.x - b.x) / rd * w; ay += (r.y - b.y) / rd * w;
     }
     const al = Math.hypot(ax, ay) || 1, away = { x: b.x - ax / al * 200, y: b.y - ay / al * 200 };
-    b.fled = { x: f.x, y: f.y, t: time };
+    b.fled = stamp(f);
     if (b.goal) { b.shun = b.goal; b.shunT = time + 10; b.goal = null; }
     // one way out, kept while it still leads away (a fresh spot every tick had it wobbling between two paths)
     const to = b.fleeTo;
@@ -1586,7 +1587,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function burnt(b, at) {
     const hot = b.hot ||= [], old = hot.find(h => dist(h, at) < 150);
     if (old) { old.t = time; old.x = at.x; old.y = at.y; return; }
-    hot.push({ x: at.x, y: at.y, t: time }); if (hot.length > 6) hot.shift();
+    hot.push(stamp(at)); if (hot.length > 6) hot.shift();
   }
   function heat(b, pt) {
     let h = 0;
@@ -1644,9 +1645,23 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
 
   // ---------- shooting ----------
+  // which gun a magazine was filled for (weapon|mods): the string is rebuilt only when the weapon or the mods list
+  // changes, not every shot
+  const sameList = (a, b) => {
+    if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  };
+  function gunKey(p) {
+    const w = p.kit.weapon, m = p.kit.mods, c = p._gun;
+    if (c && c.w === w && sameList(c.m, m)) return c.k;
+    p._gun = { w, m: Array.isArray(m) ? [...m] : m, k: `${w}|${S.modKey(m)}` };
+    return p._gun.k;
+  }
   function loaded(p, W) {
     if (!W.mag) return true;
-    const k = p.sentry ? 'seal' : `${p.kit.weapon}|${S.modKey(p.kit.mods)}`;
+    const k = p.sentry ? 'seal' : gunKey(p);
     if (p.magOf !== k) { p.magOf = k; p.ammo = W.mag; p.reloadT = 0; }
     if (p.reloadT > 0) { p.reloadT -= DT; if (p.log) p.log.reloadS += DT; if (p.reloadT <= 0) { p.reloadT = 0; p.ammo = W.mag; } return false; }
     const idle = Math.max(S.RELOAD_IDLE, 1 / W.rate + 0.5);
@@ -1672,7 +1687,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       const aa = a + rand(-spread, spread);
       events.push(['b', (p.x + Math.cos(aa) * 12) | 0, (p.y + Math.sin(aa) * 12) | 0, +aa.toFixed(3), W.speed, fly, p.id, sure ? 1 : 0]);
       bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg * (p.sentry ? SEAL_DMG : DMG), own: p, life: fly / W.speed, W,
-        bounce: W.bounce || 0, blast: W.blast || 0, pierce: typeof W.pierce === 'number' ? W.pierce : (W.pierce ? 1 : 0), drain: W.drain || 0, shred: W.shred || 1, crit: !!sure, hit: null, far: fly, banked: 0, thru: 0, cx });
+        bounce: W.bounce || 0, blast: W.blast || 0, pierce: W.pierce || 0, drain: W.drain || 0, shred: W.shred || 1, crit: !!sure, hit: null, far: fly, banked: 0, thru: 0, cx });
     }
     p.cool = 1 / W.rate; p.fired = true; p.recoilN = S.RECOIL;
     noise.push({ x: p.x, y: p.y, t: time, who: p });
@@ -1897,8 +1912,8 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       let k = 0;
       for (; k < n; k++) {
         const s = makeSentry(null, answerSpawn(h), false, pickKind(['watcher', 'hound', 'lancer'])); if (!s) break;
-        Object.assign(s, { home: { x: h.x, y: h.y }, alert: { x: h.x, y: h.y, t: time }, lift: true, awake: true, raid: h, pack: h, until: time + SEAL.answer });
-        sentries.push(s); units.add(s);
+        Object.assign(s, { home: { x: h.x, y: h.y }, alert: stamp(h), lift: true, awake: true, raid: h, pack: h, until: time + SEAL.answer });
+        addSentry(s);
       }
       return k;
     },
@@ -2092,4 +2107,4 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   };
 }
 
-export { init, createWorld, T as TUNE, EXTRACT, CALL_ARM, PAD_R, GEAR, BUILDS, LOOT, PAID, TICK, armorOf, weaponOf, freshRun };
+export { init, createWorld, T as TUNE, EXTRACT, CALL_ARM, PAD_R, GEAR, BUILDS, LOOT, PAID, TICK, armorOf, weaponOf, moveStatsOf, freshRun };

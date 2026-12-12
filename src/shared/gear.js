@@ -30,7 +30,7 @@ export const GEAR = {
   smg:     { slot: 'weapon', name: 'RIVET SMG', desc: 'SPRAYS FAST, LOOSE AIM', color: '#e8d05a', range: 215, dmg: 5.25, rate: 10, spread: 0.09, speed: 850, kick: 0.9, hold: 0.55, score: 3, fence: 55 },
   bouncer: { slot: 'weapon', name: 'RICOCHET GUN', desc: 'SHOTS BOUNCE OFF WALLS', color: '#5ad8a0', range: 360, dmg: 13, rate: 3, spread: 0.04, speed: 820, bounce: 2, kick: 0.85, hold: 0.6, score: 3, fence: 60 },
   frag:    { slot: 'weapon', name: 'FRAG TUBE', desc: 'HEAVY SHELLS THAT BLAST AN AREA', color: '#ff5a3a', range: 320, dmg: 22.25, rate: 1.25, spread: 0.03, speed: 720, blast: 88, kick: 0.65, move: -0.05, hold: 0.75, score: 3, fence: 70 },
-  nailer:  { slot: 'weapon', name: 'NAIL DRIVER', desc: 'PUNCHES THROUGH RIGS', color: '#b0b8c8', range: 340, dmg: 17, rate: 1.72, spread: 0.02, speed: 1100, pierce: true, kick: 0.75, hold: 0.7, score: 3, fence: 65 },
+  nailer:  { slot: 'weapon', name: 'NAIL DRIVER', desc: 'PUNCHES THROUGH RIGS', color: '#b0b8c8', range: 340, dmg: 17, rate: 1.72, spread: 0.02, speed: 1100, pierce: 1, kick: 0.75, hold: 0.7, score: 3, fence: 65 },
   rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 360, dmg: 21, rate: 1, spread: 0.01, speed: 2200, move: -0.1, kick: 0.6, hold: 0.85, score: 3, fence: 75 },
   vest:    { slot: 'armor', name: 'SCRAP PLATING', desc: '+73 ARMOR', color: '#b8b0a0', ar: 73, score: 3, fence: 50 },
   plate:   { slot: 'armor', name: 'BULWARK PLATING', desc: '+93 ARMOR, -25% FLINCH, SLOWER', color: '#4da6ff', ar: 93, move: -0.15, flinchResist: 0.25, score: 3, fence: 60 },
@@ -44,7 +44,7 @@ export const GEAR = {
   thorn:   { slot: 'weapon', make: 'visitor', like: 'pistol', name: 'THORN SPITTER', desc: 'SIDEARM, HEALS A LITTLE ON A HIT', color: '#a8d08a', range: 245, dmg: 8.9, rate: 2.33, spread: 0.05, speed: 1800, drain: 0.15, kick: 0.85, score: 1, fence: 0 },
   chorus:  { slot: 'weapon', make: 'visitor', like: 'rifle', name: 'HULL STITCHER', desc: 'RAPID RIVETS THAT TEAR ARMOR', color: '#7ff0c8', range: 300, dmg: 6, rate: 5, spread: 0.05, speed: 1800, shred: 1.75, kick: 0.8, score: 3, fence: 65 },
   bloom:   { slot: 'weapon', make: 'visitor', like: 'scatter', name: 'SEED BLOOM', desc: 'CLOSE BURST, SEEDS SKIP OFF WALLS', color: '#ffb86a', range: 190, dmg: 8.5, rate: 1.3, spread: 0.16, speed: 820, pellets: 6, bounce: 1, hold: 0.45, kick: 0.7, score: 3, fence: 65 },
-  swarm:   { slot: 'weapon', make: 'visitor', like: 'smg', name: 'NEEDLE SWARM', desc: 'SPRAYS NEEDLES THROUGH RIGS', color: '#f0e08a', range: 215, dmg: 5.45, rate: 10, spread: 0.1, speed: 850, pierce: true, kick: 0.9, hold: 0.55, score: 3, fence: 55 },
+  swarm:   { slot: 'weapon', make: 'visitor', like: 'smg', name: 'NEEDLE SWARM', desc: 'SPRAYS NEEDLES THROUGH RIGS', color: '#f0e08a', range: 215, dmg: 5.45, rate: 10, spread: 0.1, speed: 850, pierce: 1, kick: 0.9, hold: 0.55, score: 3, fence: 55 },
   echo:    { slot: 'weapon', make: 'visitor', like: 'bouncer', name: 'GRAFT SLING', desc: 'BOUNCES ONCE, HEALS ON A HIT', color: '#8ad8ff', range: 360, dmg: 12.7, rate: 3, spread: 0.04, speed: 820, bounce: 1, drain: 0.2, kick: 0.85, hold: 0.6, score: 3, fence: 60 },
   pod:     { slot: 'weapon', make: 'visitor', like: 'frag', name: 'SEED POD', desc: 'HEAVY POD, WIDE BLAST', color: '#ff8a6a', range: 320, dmg: 22.1, rate: 1.25, spread: 0.03, speed: 720, blast: 100, kick: 0.65, move: -0.05, hold: 0.75, score: 3, fence: 70 },
   spear:   { slot: 'weapon', make: 'visitor', like: 'nailer', name: 'LIGHT SPEAR', desc: 'FAST BOLT THAT TEARS ARMOR', color: '#e0c8ff', range: 340, dmg: 17, rate: 1.72, spread: 0.02, speed: 1100, shred: 2, kick: 0.75, hold: 0.7, score: 3, fence: 65 },
@@ -71,7 +71,7 @@ const MAGS = { pistol: [12, 1.2], rifle: [30, 1.8], scatter: [4, 1.7], smg: [32,
 // middle, bows, snipers and grenade launchers asking the thumb to be close (see aaWin, aaBend in constants.js)
 export const AIM_ASSIST = { pistol: 75, rifle: 60, scatter: 60, smg: 70, bouncer: 55, frag: 25, nailer: 40, rail: 30, seal_carbine: 65 };
 // damage falloff past a gun's range, by archetype: [floor, over]
-export const FALLOFF = { pistol: [0.5, 30], rifle: [0.5, 100], scatter: [0.25, 40], smg: [0.25, 40], bouncer: [0.5, 40], frag: [1, 1], nailer: [0.65, 60], rail: [0.8, 40], seal_carbine: [0.6, 80] };
+const FALLOFF = { pistol: [0.5, 30], rifle: [0.5, 100], scatter: [0.25, 40], smg: [0.25, 40], bouncer: [0.5, 40], frag: [1, 1], nailer: [0.65, 60], rail: [0.8, 40], seal_carbine: [0.6, 80] };
 // crits: every gun crits its own way, so each asks something different of whoever holds it (a Visitor gun crits as its
 // human counterpart does). The numbers behind the rules are CRIT_AT (constants.js); a crit multiplies the hit by mult
 export const CRIT_RULES = {
@@ -103,39 +103,41 @@ export function critRule(keyOrObj) {
 
 // visible combat traits: promotes the existing gear twists into a first-class, inspectable trait layer
 export const TRAITS = {
-  drain:      { id: 'drain',      name: 'DRAIN',      color: '#8ce36a', slot: 'weapon', desc: 'HEALS YOU ON A HIT' },
-  shred:      { id: 'shred',      name: 'SHRED',      color: '#7ff0c8', slot: 'weapon', desc: 'TEARS ARMOR FASTER' },
-  pierce:     { id: 'pierce',     name: 'PIERCE',     color: '#b8c8ff', slot: 'weapon', desc: 'PUNCHES THROUGH RIGS' },
-  bounce:     { id: 'bounce',     name: 'RICOCHET',   color: '#5ad8a0', slot: 'weapon', desc: 'SHOTS SKIP OFF WALLS' },
-  blast:      { id: 'blast',      name: 'BLAST',      color: '#ff7a4a', slot: 'weapon', desc: 'BLASTS AN AREA ON HIT' },
-  regrow:     { id: 'regrow',     name: 'REGROW',     color: '#c8e08a', slot: 'armor',  desc: 'ARMOR REGROWS FASTER' },
-  blastproof: { id: 'blastproof', name: 'BLASTPROOF', color: '#ff9ac0', slot: 'armor',  desc: 'SHRUGS OFF BLAST DAMAGE' },
+  drain:      { name: 'DRAIN',      color: '#8ce36a', slot: 'weapon', desc: 'HEALS YOU ON A HIT' },
+  shred:      { name: 'SHRED',      color: '#7ff0c8', slot: 'weapon', desc: 'TEARS ARMOR FASTER' },
+  pierce:     { name: 'PIERCE',     color: '#b8c8ff', slot: 'weapon', desc: 'PUNCHES THROUGH RIGS' },
+  bounce:     { name: 'RICOCHET',   color: '#5ad8a0', slot: 'weapon', desc: 'SHOTS SKIP OFF WALLS' },
+  blast:      { name: 'BLAST',      color: '#ff7a4a', slot: 'weapon', desc: 'BLASTS AN AREA ON HIT' },
+  regrow:     { name: 'REGROW',     color: '#c8e08a', slot: 'armor',  desc: 'ARMOR REGROWS FASTER' },
+  blastproof: { name: 'BLASTPROOF', color: '#ff9ac0', slot: 'armor',  desc: 'SHRUGS OFF BLAST DAMAGE' },
 };
+for (const [k, v] of Object.entries(TRAITS)) v.id = k;   // (each entry's id is its key)
 
 // weapon attachments (mods)
 export const MOD_SLOTS = 2;
 export const MODS = {
-  shred_tip:    { id: 'shred_tip',    name: 'CARBIDE FEED',    make: 'human',   trait: 'shred',  color: '#7ff0c8', cost: 70, score: 1.4, desc: '+SHRED (TEARS ARMOR), -15% MAG',
+  shred_tip:    { name: 'CARBIDE FEED',    make: 'human',   trait: 'shred',  color: '#7ff0c8', cost: 70, score: 1.4, desc: '+SHRED (TEARS ARMOR), -15% MAG',
     shredAdd: 0.7, magMul: 0.85 },
-  siphon_tap:   { id: 'siphon_tap',   name: 'SIPHON LINE',     make: 'visitor', trait: 'drain',  color: '#8ce36a', cost: 70, score: 1.4, desc: '+DRAIN (20% HEAL ON HIT), -5% DMG',
+  siphon_tap:   { name: 'SIPHON LINE',     make: 'visitor', trait: 'drain',  color: '#8ce36a', cost: 70, score: 1.4, desc: '+DRAIN (20% HEAL ON HIT), -5% DMG',
     drainAdd: 0.2, dmgMul: 0.95 },
-  bank_choke:   { id: 'bank_choke',   name: 'DEFLECTOR CHOKE', make: 'human',   trait: 'bounce', color: '#5ad8a0', cost: 60, score: 1.1, desc: '+1 RICOCHET OFF WALLS, +10% RANGE',
+  bank_choke:   { name: 'DEFLECTOR CHOKE', make: 'human',   trait: 'bounce', color: '#5ad8a0', cost: 60, score: 1.1, desc: '+1 RICOCHET OFF WALLS, +10% RANGE',
     bounceAdd: 1, rangeMul: 1.1 },
-  bore_rail:    { id: 'bore_rail',    name: 'OVERDRIVE RAIL',  make: 'human',   trait: 'pierce', color: '#b8c8ff', cost: 70, score: 1.2, desc: '+1 PIERCE THROUGH RIGS, +15% SPEED, +15% SPREAD',
+  bore_rail:    { name: 'OVERDRIVE RAIL',  make: 'human',   trait: 'pierce', color: '#b8c8ff', cost: 70, score: 1.2, desc: '+1 PIERCE THROUGH RIGS, +15% SPEED, +15% SPREAD',
     pierceAdd: 1, speedMul: 1.15, spreadMul: 1.15 },
-  long_barrel:  { id: 'long_barrel',  name: 'LONG BARREL',     make: 'human',   color: '#9ad0ff', cost: 60, score: 1.3, desc: '+22% RANGE, -30% SPREAD, -3% MOVE',
+  long_barrel:  { name: 'LONG BARREL',     make: 'human',   color: '#9ad0ff', cost: 60, score: 1.3, desc: '+22% RANGE, -30% SPREAD, -3% MOVE',
     rangeMul: 1.22, spreadMul: 0.7, moveAdd: -0.03 },
-  drum_mag:     { id: 'drum_mag',     name: 'EXTENDED MAG',    make: 'human',   color: '#ffd27a', cost: 55, score: 1.1, desc: '+75% MAG SIZE',
+  drum_mag:     { name: 'EXTENDED MAG',    make: 'human',   color: '#ffd27a', cost: 55, score: 1.1, desc: '+75% MAG SIZE',
     magMul: 1.75 },
-  quick_feed:   { id: 'quick_feed',   name: 'QUICK FEED',      make: 'human',   color: '#f0b86a', cost: 60, score: 1.2, desc: '-35% RELOAD TIME, +6% FIRE RATE',
+  quick_feed:   { name: 'QUICK FEED',      make: 'human',   color: '#f0b86a', cost: 60, score: 1.2, desc: '-35% RELOAD TIME, +6% FIRE RATE',
     reloadMul: 0.65, rateMul: 1.06 },
-  hair_trigger: { id: 'hair_trigger', name: 'CYCLER',          make: 'visitor', color: '#ff9f6a', cost: 70, score: 1.3, desc: '+14% FIRE RATE, +30% SPREAD',
+  hair_trigger: { name: 'CYCLER',          make: 'visitor', color: '#ff9f6a', cost: 70, score: 1.3, desc: '+14% FIRE RATE, +30% SPREAD',
     rateMul: 1.14, spreadMul: 1.3 },
-  gyro_mount:   { id: 'gyro_mount',   name: 'GYRO MOUNT',      make: 'visitor', color: '#80e8ff', cost: 60, score: 1.2, desc: '-50% SPREAD, +12% RANGE, +6% MOVE, LESS KICK',
+  gyro_mount:   { name: 'GYRO MOUNT',      make: 'visitor', color: '#80e8ff', cost: 60, score: 1.2, desc: '-50% SPREAD, +12% RANGE, +6% MOVE, LESS KICK',
     spreadMul: 0.5, rangeMul: 1.12, moveAdd: 0.06, kickKeep: 0.5 },
-  heavy_charge: { id: 'heavy_charge', name: 'HOT LOAD',        make: 'human',   color: '#ff6a4a', cost: 75, score: 1.4, desc: '+14% DMG (+15 BLAST), -20% MAG',
+  heavy_charge: { name: 'HOT LOAD',        make: 'human',   color: '#ff6a4a', cost: 75, score: 1.4, desc: '+14% DMG (+15 BLAST), -20% MAG',
     dmgMul: 1.14, blastAdd: 15, magMul: 0.8, kickMul: 0.94 },
 };
+for (const [k, v] of Object.entries(MODS)) v.id = k;   // (each entry's id is its key)
 export const MOD_IDS = Object.keys(MODS);
 export function cleanMods(mods) {
   const arr = typeof mods === 'string' ? (mods ? mods.split(',') : []) : Array.isArray(mods) ? mods : [];
@@ -149,6 +151,20 @@ export function cleanMods(mods) {
   return out;
 }
 export const modKey = mods => cleanMods(mods).join(',');
+// a gun as a rig carries it: its build's (b) and rig mods' (me: rigModEffects) effects on range, shot speed, blast,
+// shred, mag and reload. The server (weaponOf) and the phone's own prediction both come here, so they agree
+export function rigWeapon(base, b, me) {
+  if (!base || ((!b || (!b.rangeMult && !b.speedMult && !b.blastMult && !b.shredBonus && !b.reload)) && (!me || (me.mag === 1 && me.reload === 1 && !me.shred)))) return base;
+  return {
+    ...base,
+    range: b && b.rangeMult ? Math.min(REACH, Math.round(base.range * b.rangeMult)) : base.range,
+    speed: b && b.speedMult ? Math.round(base.speed * b.speedMult) : base.speed,
+    blast: base.blast && b && b.blastMult ? Math.round(base.blast * b.blastMult) : base.blast,
+    shred: (base.shred || 1) + ((b && b.shredBonus) || 0) + ((me && me.shred) || 0),
+    mag: base.mag && me && me.mag !== 1 ? Math.max(1, Math.round(base.mag * me.mag)) : base.mag,
+    reload: base.reload && ((b && b.reload) || (me && me.reload !== 1)) ? +(base.reload * ((b && b.reload) || 1) * ((me && me.reload) || 1)).toFixed(2) : base.reload,
+  };
+}
 export function weaponStats(weaponKey, mods) {
   const base = typeof weaponKey === 'string' ? GEAR[weaponKey] : weaponKey;
   if (!base) return null;
@@ -158,7 +174,7 @@ export function weaponStats(weaponKey, mods) {
   let dmg = base.dmg, rate = base.rate, range = base.range, spread = base.spread, speed = base.speed;
   let mag = base.mag || 0, reload = base.reload || 0, move = base.move || 0, kick = base.kick ?? 1;
   let bounce = base.bounce || 0, blast = base.blast || 0, drain = base.drain || 0, shred = base.shred || 1;
-  let pierce = typeof base.pierce === 'number' ? base.pierce : (base.pierce ? 1 : 0);
+  let pierce = base.pierce || 0;
   for (const m of ms) {
     if (m.dmgMul) dmg *= m.dmgMul;
     if (m.rateMul) rate *= m.rateMul;
@@ -199,7 +215,7 @@ export function traitsOf(keyOrObj, mods) {
   const out = [];
   if (w.drain > 0) out.push({ ...TRAITS.drain, tag: `DRAIN ${Math.round(w.drain * 100)}%`, val: w.drain });
   if (w.shred > 1) out.push({ ...TRAITS.shred, tag: `SHRED ${Number(w.shred.toFixed(1))}X`, val: w.shred });
-  const pc = typeof w.pierce === 'number' ? w.pierce : (w.pierce ? 1 : 0);
+  const pc = w.pierce || 0;
   if (pc > 0) out.push({ ...TRAITS.pierce, tag: pc > 1 ? `PIERCE X${pc}` : 'PIERCE', val: pc });
   if (w.bounce > 0) out.push({ ...TRAITS.bounce, tag: w.bounce > 1 ? `RICOCHET X${w.bounce}` : 'RICOCHET', val: w.bounce });
   if (w.blast > 0) out.push({ ...TRAITS.blast, tag: `BLAST ${w.blast}`, val: w.blast });
@@ -213,15 +229,16 @@ export function traitsOf(keyOrObj, mods) {
 // when it lands. A shot that has banked or gone through lands harder (once for each); the two together feed each other
 export const COMBO = { boost: 1.5, blast: 1.2, mend: 0.5 };
 export const COMBOS = {
-  spall:     { id: 'spall',     name: 'SPALL',     needs: ['bounce', 'shred'],  color: '#7ff0c8', desc: 'A BANKED SHOT TEARS ARMOR 50% FASTER' },
-  backwash:  { id: 'backwash',  name: 'BACKWASH',  needs: ['bounce', 'drain'],  color: '#8ce36a', desc: 'A BANKED SHOT HEALS YOU 50% MORE' },
-  airburst:  { id: 'airburst',  name: 'AIRBURST',  needs: ['bounce', 'blast'],  color: '#ff7a4a', desc: 'A BANKED SHELL BLASTS 20% WIDER' },
-  pinball:   { id: 'pinball',   name: 'PINBALL',   needs: ['bounce', 'pierce'], color: '#b8c8ff', desc: 'A BANK ADDS A PIERCE, A PIERCE ADDS A BANK' },
-  breach:    { id: 'breach',    name: 'BREACH',    needs: ['pierce', 'shred'],  color: '#7ff0c8', desc: 'THROUGH ONE RIG, IT TEARS THE NEXT ONE\'S ARMOR 50% FASTER' },
-  thread:    { id: 'thread',    name: 'THREAD',    needs: ['pierce', 'drain'],  color: '#8ce36a', desc: 'THROUGH ONE RIG, IT HEALS YOU 50% MORE FROM THE NEXT' },
-  transfuse: { id: 'transfuse', name: 'TRANSFUSE', needs: ['shred', 'drain'],   color: '#ffd27a', desc: 'HEALING PAST FULL HEALTH MENDS YOUR ARMOR' },
+  spall:     { name: 'SPALL',     needs: ['bounce', 'shred'],  color: '#7ff0c8', desc: 'A BANKED SHOT TEARS ARMOR 50% FASTER' },
+  backwash:  { name: 'BACKWASH',  needs: ['bounce', 'drain'],  color: '#8ce36a', desc: 'A BANKED SHOT HEALS YOU 50% MORE' },
+  airburst:  { name: 'AIRBURST',  needs: ['bounce', 'blast'],  color: '#ff7a4a', desc: 'A BANKED SHELL BLASTS 20% WIDER' },
+  pinball:   { name: 'PINBALL',   needs: ['bounce', 'pierce'], color: '#b8c8ff', desc: 'A BANK ADDS A PIERCE, A PIERCE ADDS A BANK' },
+  breach:    { name: 'BREACH',    needs: ['pierce', 'shred'],  color: '#7ff0c8', desc: 'THROUGH ONE RIG, IT TEARS THE NEXT ONE\'S ARMOR 50% FASTER' },
+  thread:    { name: 'THREAD',    needs: ['pierce', 'drain'],  color: '#8ce36a', desc: 'THROUGH ONE RIG, IT HEALS YOU 50% MORE FROM THE NEXT' },
+  transfuse: { name: 'TRANSFUSE', needs: ['shred', 'drain'],   color: '#ffd27a', desc: 'HEALING PAST FULL HEALTH MENDS YOUR ARMOR' },
 };
-const hasTrait = (w, t) => t === 'shred' ? w.shred > 1 : t === 'pierce' ? (typeof w.pierce === 'number' ? w.pierce > 0 : !!w.pierce) : w[t] > 0;
+for (const [k, v] of Object.entries(COMBOS)) v.id = k;   // (each entry's id is its key)
+const hasTrait = (w, t) => t === 'shred' ? w.shred > 1 : w[t] > 0;
 // the combos a gun has, from its final numbers (a weapon's stats, or a key and its mods)
 export function combosOf(keyOrObj, mods) {
   const g = typeof keyOrObj === 'string' ? GEAR[keyOrObj] : keyOrObj;
@@ -254,12 +271,13 @@ export const keepable = kit => {
 
 // rare named materials: each takes 1 bag slot and pays salvage (plus a bonus and standing when delivered to the buyer who needs it)
 export const MATERIALS = {
-  purifier_pump: { id: 'purifier_pump', name: 'PURIFIER PUMP',     value: 75,  buyer: 'human',   bonus: 45, rep: 10, color: '#ffae42', desc: 'HALE PAYS EXTRA' },
-  copper_spool:  { id: 'copper_spool',  name: 'HIGH-GRADE COPPER', value: 65,  buyer: 'human',   bonus: 40, rep: 10, color: '#e8904a', desc: 'HALE PAYS EXTRA' },
-  air_filter:    { id: 'air_filter',    name: 'HEPA FILTER CORE',  value: 75,  buyer: 'visitor', bonus: 45, rep: 10, color: '#5ad8c8', desc: 'IXIL PAYS EXTRA' },
-  catalyst_cell: { id: 'catalyst_cell', name: 'PLATINUM CATALYST', value: 65,  buyer: 'visitor', bonus: 40, rep: 10, color: '#8ad8ff', desc: 'IXIL PAYS EXTRA' },
-  warden_core:   { id: 'warden_core',   name: 'WARDEN CORE',       value: 175, buyer: 'both',    bonus: 0,  rep: 20, color: '#ff6a4a', boss: true, desc: 'UNIQUE SEAL CORE' },
+  purifier_pump: { name: 'PURIFIER PUMP',     value: 75,  buyer: 'human',   bonus: 45, rep: 10, color: '#ffae42', desc: 'HALE PAYS EXTRA' },
+  copper_spool:  { name: 'HIGH-GRADE COPPER', value: 65,  buyer: 'human',   bonus: 40, rep: 10, color: '#e8904a', desc: 'HALE PAYS EXTRA' },
+  air_filter:    { name: 'HEPA FILTER CORE',  value: 75,  buyer: 'visitor', bonus: 45, rep: 10, color: '#5ad8c8', desc: 'IXIL PAYS EXTRA' },
+  catalyst_cell: { name: 'PLATINUM CATALYST', value: 65,  buyer: 'visitor', bonus: 40, rep: 10, color: '#8ad8ff', desc: 'IXIL PAYS EXTRA' },
+  warden_core:   { name: 'WARDEN CORE',       value: 175, buyer: 'both',    bonus: 0,  rep: 20, color: '#ff6a4a', boss: true, desc: 'UNIQUE SEAL CORE' },
 };
+for (const [k, v] of Object.entries(MATERIALS)) v.id = k;   // (each entry's id is its key)
 export const CRATE_MATS = Object.keys(MATERIALS).filter(k => !MATERIALS[k].boss);
 export const matPay = (id, side) => { const m = MATERIALS[id]; return m ? m.value + (m.buyer === side ? m.bonus : 0) : 0; };
 export const matRep = (id, side) => { const m = MATERIALS[id]; return m && (m.buyer === 'both' || m.buyer === side) ? m.rep : 0; };
@@ -274,14 +292,16 @@ export const BUILDS = {
   demolisher:{ name: 'DEMOLISHER', cost: 190, trait: 'ORDNANCE: +35% BLAST, +25% SHRED', blastMult: 1.35, shredBonus: 0.25, kit: { weapon: 'frag', armor: '', gadget: '' } },
   trickshot: { name: 'TRICKSHOT', cost: 155, trait: 'KINETIC: -35% KICK, +15% SHOT SPEED', kickBonus: 0.35, speedMult: 1.15, kit: { weapon: 'bouncer', armor: '', gadget: 'stim' } },
   // the Visitor fleet's builds: each the twin of a human one (same set unlocks both, same aspect), with Visitor kit
-  gleaner:   { side: 'visitor', twin: 'scavenger', name: 'GLEANER', cost: 0, trait: 'SCROUNGER: +50% CRATE SALVAGE', scrounge: 1.5, kit: { weapon: 'thorn', armor: '', gadget: '' } },
-  drifter:   { side: 'visitor', twin: 'scout', name: 'DRIFTER', cost: 125, trait: 'STRIDER: +12% SPEED, -15% RELOAD', move: 0.12, reload: 0.85, kit: { weapon: 'swarm', armor: '', gadget: '' } },
-  tender:    { side: 'visitor', twin: 'mechanic', name: 'TENDER', cost: 125, trait: 'FIELD TECH: REGEN -0.8S, +15% SEARCH', regenDelay: -0.8, search: 0.85, kit: { weapon: 'thorn', armor: '', gadget: 'choir' } },
-  sower:     { side: 'visitor', twin: 'brawler', name: 'SOWER', cost: 155, trait: 'VANGUARD: KILLS RESTORE 25 HP + 20 AR', killHeal: 25, killAr: 20, kit: { weapon: 'bloom', armor: 'husk', gadget: '' } },
-  chorister: { side: 'visitor', twin: 'assault', name: 'STITCHER', cost: 125, trait: 'DEADEYE: -30% FLINCH, +10% RANGE', flinch: 0.7, rangeMult: 1.1, kit: { weapon: 'chorus', armor: '', gadget: '' } },
-  planter:   { side: 'visitor', twin: 'demolisher', name: 'PLANTER', cost: 155, trait: 'ORDNANCE: +35% BLAST, +25% SHRED', blastMult: 1.35, shredBonus: 0.25, kit: { weapon: 'pod', armor: '', gadget: '' } },
-  herald:    { side: 'visitor', twin: 'trickshot', name: 'GRAFTER', cost: 155, trait: 'KINETIC: -35% KICK, +15% SHOT SPEED', kickBonus: 0.35, speedMult: 1.15, kit: { weapon: 'echo', armor: '', gadget: 'surge' } },
+  gleaner:   { side: 'visitor', twin: 'scavenger', name: 'GLEANER', cost: 0, kit: { weapon: 'thorn', armor: '', gadget: '' } },
+  drifter:   { side: 'visitor', twin: 'scout', name: 'DRIFTER', cost: 125, kit: { weapon: 'swarm', armor: '', gadget: '' } },
+  tender:    { side: 'visitor', twin: 'mechanic', name: 'TENDER', cost: 125, kit: { weapon: 'thorn', armor: '', gadget: 'choir' } },
+  sower:     { side: 'visitor', twin: 'brawler', name: 'SOWER', cost: 155, kit: { weapon: 'bloom', armor: 'husk', gadget: '' } },
+  chorister: { side: 'visitor', twin: 'assault', name: 'STITCHER', cost: 125, kit: { weapon: 'chorus', armor: '', gadget: '' } },
+  planter:   { side: 'visitor', twin: 'demolisher', name: 'PLANTER', cost: 155, kit: { weapon: 'pod', armor: '', gadget: '' } },
+  herald:    { side: 'visitor', twin: 'trickshot', name: 'GRAFTER', cost: 155, kit: { weapon: 'echo', armor: '', gadget: 'surge' } },
 };
+// (a Visitor build's trait and every effect are its human twin's: only its name, price and kit are its own)
+for (const b of Object.values(BUILDS)) if (b.twin) for (const [k, v] of Object.entries(BUILDS[b.twin])) if (!(k in b)) b[k] = v;
 for (const b of Object.values(BUILDS)) b.side ||= 'human';
 for (const [id, b] of Object.entries(BUILDS)) if (b.twin) BUILDS[b.twin].twin = id;
 for (const s of ARCHIVE) for (const id of [s.reward, BUILDS[s.reward] && BUILDS[s.reward].twin]) if (BUILDS[id]) BUILDS[id].set = s.name;
@@ -344,14 +364,15 @@ export const REGEN = { delay: 3.2, rate: 28, arStagger: 1.5, arRate: 17 };
 export const REGEN_MEDIC = { delay: 1.8, rate: 42, arStagger: 1.5, arRate: 17 };
 const REGEN_MEDIC_TIER = [REGEN_MEDIC, REGEN_MEDIC, { delay: 1.5, rate: 50, arStagger: 1.35, arRate: 20 }, { delay: 1.2, rate: 58, arStagger: 1.2, arRate: 23 }];
 export function regenOf(kit, gadgetTier = 1, buildId = '', armorTier = 1) {
-  const base = does(kit.gadget) === 'medic' ? (REGEN_MEDIC_TIER[clampTier(gadgetTier)] || REGEN_MEDIC) : REGEN;
+  const base = does(kit.gadget) === 'medic' ? REGEN_MEDIC_TIER[clampTier(gadgetTier)] : REGEN;
   const r = (gearStats(kit.armor, armorTier) || {}).regrow;
   const b = BUILDS[buildId];
   const delay = b && b.regenDelay ? Math.max(0.6, base.delay + b.regenDelay) : base.delay;
-  return r ? { delay, rate: base.rate, arStagger: r.stagger ?? base.arStagger, arRate: r.rate ?? base.arRate } : { delay, rate: base.rate, arStagger: base.arStagger, arRate: base.arRate };
+  return { delay, rate: base.rate, arStagger: r?.stagger ?? base.arStagger, arRate: r?.rate ?? base.arRate };
 }
 
-for (const b of Object.values(BOUNTIES).flat()) b.tier = Math.max(0, TIERS.findIndex(t => t.pay === b.pay));
+const ALL_BOUNTIES = Object.values(BOUNTIES).flat();
+for (const b of ALL_BOUNTIES) b.tier = Math.max(0, TIERS.findIndex(t => t.pay === b.pay));
 export function bountiesOn(n, side) {
   const ls = [...(BOUNTIES[side] || BOUNTIES.human)];
   let h = Math.imul((n >>> 0) + 1, 0x9e3779b1) ^ (side === 'visitor' ? 0x5bd1e995 : 0);
@@ -374,19 +395,19 @@ export function contractsOn(side, prog = {}, relics = 0) {
   });
 }
 export const cargoSlots = cargo => (Array.isArray(cargo) ? cargo.reduce((n, k) => n + ((CARGO[k] && CARGO[k].slots) || 1), 0) : 0);
-export const JOB_IDS = [...Object.values(BOUNTIES).flat().map(b => b.id), ...CONTRACT_STEPS.map(s => s.id)];
-export const bountyById = id => Object.values(BOUNTIES).flat().find(b => b.id === id) || contractStep(id);
+export const JOB_IDS = [...ALL_BOUNTIES.map(b => b.id), ...CONTRACT_STEPS.map(s => s.id)];
+export const bountyById = id => ALL_BOUNTIES.find(b => b.id === id) || contractStep(id);
 
 // Mission types (LORE.md: Mission types): every bounty and contract step is one of seven, named by the verb its
 // description opens with. A goal says how the server checks it; the type is what the player is asked to do
 export const MISSION_TYPES = ['retrieve', 'record', 'hold', 'deliver', 'guard', 'hunt', 'haul'];
-export const MISSION_VERB = { retrieve: 'RETRIEVE', record: 'RECORD', hold: 'HOLD', deliver: 'DELIVER', guard: 'GUARD', hunt: 'HUNT', haul: 'HAUL' };
+export const MISSION_VERB = Object.fromEntries(MISSION_TYPES.map(t => [t, t.toUpperCase()]));
 const GOAL_TYPE = { fetch: 'retrieve', scan: 'record', hold: 'hold', leave: 'deliver', escort: 'guard', kills: 'hunt', sentries: 'hunt', warden: 'hunt',
   banked: 'haul', full: 'haul', relics: 'haul', vaults: 'haul', crates: 'haul', fast: 'haul', unhurt: 'haul', clean: 'haul' };
 export const typeOf = j => (j && GOAL_TYPE[j.goal]) || 'haul';
 // a mission about the Warden: only on offer while it's in the city (for WARDEN_BACK after it goes down, it isn't)
 export const needsWarden = j => !!j && (j.goal === 'warden' || j.at === 'warden');
-for (const j of [...Object.values(BOUNTIES).flat(), ...CONTRACT_STEPS]) j.type = typeOf(j);
+for (const j of [...ALL_BOUNTIES, ...CONTRACT_STEPS]) j.type = typeOf(j);
 // AUTO's pick for a launch: the next type after the last one it picked that has something on offer (the types take
 // turns), and of that type the one nearest the tier that suits the rig
 export function autoPick(offers, lastType = '', tier = 0) {
@@ -494,14 +515,33 @@ export function nextUpgrade(opts, stash = 0, cores = 0) {
   return ls.find(s => s.salvage <= stash && s.cores <= cores) || ls[0] || null;
 }
 
-export const speedOf = (kit, stim, recoil, extra = null) => {
-  const tiers = extra && extra.tiers, b = extra && BUILDS[extra.build], me = extra && extra.rigMods ? rigModEffects(extra.rigMods) : null;
-  const W = weaponStats(gearStats(kit.weapon, tiers && tiers.weapon) || kit.weapon, kit.mods);
-  const move = ((W || {}).move || 0) + ((gearStats(kit.armor, tiers && tiers.armor) || {}).move || 0) + ((GEAR[kit.gadget] || {}).move || 0)
-    + (b && b.move ? b.move : 0) + (me ? me.move : 0);
+// a rig's walk-speed bonus and recoil kick: from its gun (W, after mods), its armor's stats at their tier (A), its
+// gadget, its build (b) and its rig mods' effects (me). The server (moveStatsOf) and the phone's own prediction
+// (speedOf) both work it out here, so they agree
+export function moveKick(W, A, gadget, b, me) {
+  const move = ((W || {}).move || 0) + ((A || {}).move || 0) + ((GEAR[gadget] || {}).move || 0) + (b && b.move ? b.move : 0) + (me ? me.move : 0);
   let kick = (W || {}).kick || 1;
   if (b && b.kickBonus) kick = Math.min(1, kick + (1 - kick) * b.kickBonus);
-  return SPEED * (1 + move) * (stim ? 1.5 : 1) * (recoil ? kick : 1);
+  return { move, kick };
+}
+const sameList = (a, b) => {
+  if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+const copyList = v => (Array.isArray(v) ? [...v] : v);
+// (the last kit asked about, and what it came to: the phone asks every predicted step, and its kit seldom changes)
+let speedMemo = null;
+export const speedOf = (kit, stim, recoil, extra = null) => {
+  const tiers = extra && extra.tiers, tw = tiers && tiers.weapon, ta = tiers && tiers.armor, build = extra && extra.build, rm = extra && extra.rigMods;
+  let c = speedMemo;
+  if (!(c && c.w === kit.weapon && c.a === kit.armor && c.g === kit.gadget && c.tw === tw && c.ta === ta && c.b === build && sameList(c.m, kit.mods) && sameList(c.rm, rm))) {
+    const W = weaponStats(gearStats(kit.weapon, tw) || kit.weapon, kit.mods);
+    const mk = moveKick(W, gearStats(kit.armor, ta), kit.gadget, extra && BUILDS[build], rm ? rigModEffects(rm) : null);
+    c = speedMemo = { w: kit.weapon, a: kit.armor, g: kit.gadget, tw, ta, b: build, m: copyList(kit.mods), rm: copyList(rm), move: mk.move, kick: mk.kick };
+  }
+  return SPEED * (1 + c.move) * (stim ? 1.5 : 1) * (recoil ? c.kick : 1);
 };
 
 // damage falloff and spread past a gun's range

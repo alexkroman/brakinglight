@@ -11,8 +11,7 @@ import * as G from '../src/server/world/index.js';
 import * as S from '../src/shared/sim.js';
 import { liftReport, liftScores } from './lift.js';
 import { runDuels, duelReport } from './duels.js';
-import { pct, avg, fmt } from './stats.js';
-const inc = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
+import { pct, avg, fmt, inc } from './stats.js';
 const top = (o, show, n = Infinity) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ${show(v)}`).join(', ');
 const share = (a, f) => a.filter(f).length / Math.max(1, a.length);
 export const HZ = Math.round(1000 / G.TICK);   // steps a second (TICK is ms per step)
