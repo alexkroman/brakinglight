@@ -1103,6 +1103,7 @@ class Battle {
     parent.appendChild(this.miniCanvas);
     this.mctx = this.miniCanvas.getContext('2d', { alpha: false });
     this.groundPat = this.ctx.createPattern(groundCanvas(), 'repeat');
+    this.drawPool = []; this.drawList = [];   // the y-sorted draw list, reused each frame
     this.wallU = 0; this.wallGrid = null; this.wallPics = new Map(); this.decorChunks = new Map(); this.miniBg = null;
     this.camX = 0; this.camY = 0; this.camSet = false; this.now = performance.now(); this.lastT = this.now;
     this.seen = {}; this.shots = []; this.rings = []; this.decals = []; this.casings = [];
@@ -1766,11 +1767,18 @@ class Battle {
     this.pickups(st, sp, self, now, c, drawSpr);
 
     // Y-sorted walls, crates, raiders & sentries
-    const sortables = [];
-    this.wallsIn(vx0, vy0, vx1, vy1, wl => { const o = this.wallPic(wl, U); sortables.push({ y: o.depth, fn: () => c.drawImage(o.c, o.x, o.y) }); });
+    // (entries come from a pool kept across frames: walls and crates, most of the list, are plain bitmaps drawn at a
+    // spot, with no closure each; the rest draw with fn)
+    const pool = this.drawPool, sortables = this.drawList; sortables.length = 0;
+    const put = (y, fn, img = null, dx = 0, dy = 0, spr = false) => {
+      const e = pool[sortables.length] ||= {};
+      e.y = y; e.fn = fn; e.img = img; e.dx = dx; e.dy = dy; e.spr = spr;
+      sortables.push(e);
+    };
+    this.wallsIn(vx0, vy0, vx1, vy1, wl => { const o = this.wallPic(wl, U); put(o.depth, null, o.c, o.x, o.y); });
     st.crates.forEach(cr => {
       const cs = (cr.v ? vaultSpr : crateSpr)(cr.open);
-      sortables.push({ y: cr.y / U, fn: () => drawSpr(cs, P(cr.x), P(cr.y) + 3) });
+      put(cr.y / U, null, cs, P(cr.x) - Math.round(cs.width / 2), P(cr.y) + 3 - cs.height, true);   // (where drawSpr puts it)
     });
     // contracts' things (state.marks): the Exit Four rig, the hauler, the relay masts, the old frame, the crate at the east door
     const inView = m => m.x > vx0 - 60 && m.x < vx1 + 60 && m.y > vy0 - 60 && m.y < vy1 + 60;
@@ -1793,11 +1801,11 @@ class Battle {
       const tag = (t, always = false) => { if (!always && m.k === wantK && dme < 70 && self.s === 'in') return; tagList.push([...t, pri - Math.min(dme, 5000) / 1e4]); };
       if (m.k === 'ghost') {   // a war rig in Exit Four's grey, its eyes dark, walking (or standing) with its arm down
         const fr = m.on ? 1 + (Math.floor(now / 160) % 4) : 0, flip = Math.cos(m.v / 10) < 0;
-        sortables.push({ y: m.y / U, fn: () => { fillR(c, X - 4, Y + 3, 9, 2, '#000', 0.5); drawSpr(raiderSpr('#5a5a52', fr, flip, false, false, false, false), X, Y + 4); } });
+        put(m.y / U, () => { fillR(c, X - 4, Y + 3, 9, 2, '#000', 0.5); drawSpr(raiderSpr('#5a5a52', fr, flip, false, false, false, false), X, Y + 4); });
         if (dme < 420) tag([X, Y - 22, 'EXIT FOUR', '#a89f8e']);
       } else if (m.k === 'hauler') {
         const water = /WATER/.test(m.n), hurt = m.on && Math.floor(now / 90) % 2 === 0;
-        sortables.push({ y: m.y / U, fn: () => { fillR(c, X - 9, Y + 3, 18, 2, '#000', 0.5); drawSpr(haulerSpr(water, hurt), X, Y + 4); } });
+        put(m.y / U, () => { fillR(c, X - 9, Y + 3, 18, 2, '#000', 0.5); drawSpr(haulerSpr(water, hurt), X, Y + 4); });
         tag([X, Y - 16, m.n, water ? '#7fc8ff' : '#e8a040']);
         fillR(c, X - 9, Y - 11, 19, 3, '#0b0a08'); fillR(c, X - 8, Y - 10, Math.max(1, Math.round(17 * m.v / 100)), 1, m.v < 30 ? '#ff5a3a' : '#8ce36a');
       } else if (m.k === 'ward') {   // a site a guard set running: a pulsing ring and its health
@@ -1805,24 +1813,24 @@ class Battle {
         tag([X, Y - 20, `${m.n}: RUNNING`, '#7fc8ff']);
         fillR(c, X - 9, Y - 15, 19, 3, '#0b0a08'); fillR(c, X - 8, Y - 14, Math.max(1, Math.round(17 * m.v / 100)), 1, m.v < 30 ? '#ff5a3a' : '#8ce36a');
       } else if (m.k === 'relay') {
-        sortables.push({ y: m.y / U, fn: () => drawSpr(relaySpr(m.on && Math.floor(now / 200) % 2 === 0), X, Y + 2) });
+        put(m.y / U, () => drawSpr(relaySpr(m.on && Math.floor(now / 200) % 2 === 0), X, Y + 2));
         if (m.k === wantK && launchedJob.goal === 'hold') holdRing(m, X, Y, dme);
         else if (m.on) { c.globalAlpha = 0.5; c.strokeStyle = '#7fe0ff'; c.beginPath(); c.arc(X, Y, 60 / U, 0, 6.283); c.stroke(); c.globalAlpha = 1; }
         if (dme < 500) tag([X, Y - 12, m.on ? 'RELAY ROOM: HELD' : 'RELAY ROOM', m.on ? '#7fe0ff' : '#a8b8c0']);
       } else if (m.k === 'wreck') {
-        sortables.push({ y: m.y / U, fn: () => drawSpr(frameSpr(m.v), X, Y + 3) });
+        put(m.y / U, () => drawSpr(frameSpr(m.v), X, Y + 3));
         if (dme < 400) tag([X, Y - 10, 'THE OLD FRAME', '#c8bca0']);
       } else if (m.k === 'crate') {
-        sortables.push({ y: m.y / U, fn: () => drawSpr(crateSpr(false), X, Y + 3) });
+        put(m.y / U, () => drawSpr(crateSpr(false), X, Y + 3));
         if (dme < 400) tag([X, Y - 12, `THE CRATE${m.v ? ` (${m.v})` : ''}`, '#ff9a5a']);
         if (dme < 60 && self.s === 'in') tag([X, Y + 6, m.v ? 'STAND STILL: TAKE WHAT IS IN IT' : 'STAND STILL: LEAVE A RELIC OR MATERIAL', '#c8bca0'], true);
       } else if (m.k === 'remnant') {   // a thing the city kept: drawn small, a glint on it till your camera has logged it
         const r = L.REMNANTS.find(x => x.id === m.n); if (!r) continue;
         const logged = cityHas(r.id, self.side || side);
-        sortables.push({ y: m.y / U, fn: () => {
+        put(m.y / U, () => {
           drawSpr(remnantSpr(r.at), X, Y + 2);
           if (!logged && Math.floor(now / 420) % 3 === 0) fillR(c, X + 3, Y - 4, 1, 1, '#fff6d0');
-        } });
+        });
         if (dme < (logged ? 160 : 340)) tag([X, Y - 9, r.name, logged ? '#8a8270' : '#e8dcb8']);
         if (!logged && dme < REMNANT_NEAR && self.s === 'in') {
           const line = logRemnant(r.id, self.side || side);
@@ -1863,7 +1871,7 @@ class Battle {
           fillR(c, fx - 1, fy - 1, big ? 3 : 2, big ? 3 : 2, '#fff4c0');
         }
       };
-      sortables.push({ y: s.ry / U, fn: () => { if (gunBehind) drawGun(); if (sv && sv.sq) drawSquash(spr, X, Y + 4 - bob); else drawSpr(spr, X, Y + 4 - bob); if (!gunBehind) drawGun(); } });
+      put(s.ry / U, () => { if (gunBehind) drawGun(); if (sv && sv.sq) drawSquash(spr, X, Y + 4 - bob); else drawSpr(spr, X, Y + 4 - bob); if (!gunBehind) drawGun(); });
     }
     const sents = [];
     st.sentries.forEach((q, id) => {
@@ -1873,10 +1881,14 @@ class Battle {
       fillR(c, X - (boss ? 6 : 4), Y + 3, boss ? 13 : 9, 2, '#000', 0.45);
       const hurt = q.hurt || now - (this.flashT[+id] ?? -1e9) < 90;
       const spr = boss ? wardenSpr(q.on, hurt) : sentrySpr(q.on, hurt, S.SENTRY_KINDS[q.k] || 'watcher');
-      sortables.push({ y: r.y / U, fn: () => (sv && sv.sq ? drawSquash : drawSpr)(spr, X, Y - 1 + bob) });
+      put(r.y / U, () => (sv && sv.sq ? drawSquash : drawSpr)(spr, X, Y - 1 + bob));
     });
     sortables.sort((a, b) => a.y - b.y);
-    for (const s of sortables) s.fn();
+    for (const s of sortables) {
+      if (s.fn) s.fn();
+      else { if (s.spr) c.globalAlpha = 1; c.drawImage(s.img, s.dx, s.dy); }
+      s.fn = s.img = null;   // (so the pool keeps none of this frame's closures or bitmaps alive)
+    }
 
     // top world layer: casings, crate bars, sentry sweeps, aim line, rings, hitmarkers, shots, particles, damage nums, floaters, rig bars
     this.casings = this.casings.filter(cs => {
