@@ -11,8 +11,42 @@ function vines(g, r, W, H) {
   }
 }
 
+// something on a building's roof, so no two blocks read alike: solar panels, a water tank, AC units, a roof garden
+// gone wild, a painted helipad, or a skylight; most downtown, fewer in the ruins (where the roofs fell in)
+function roof(px, r, ri, W, H, d) {
+  if (W < 14 || H < 12 || r() > (d === 'ruins' ? 0.45 : 0.85)) return;
+  const k = Math.floor(r() * 6), x = ri(3, Math.max(4, W - 14)), y = ri(3, Math.max(4, H - 11));
+  if (k === 0) {   // solar panels, a few cracked
+    const cols = Math.min(4, Math.floor((W - x - 2) / 4)), rows = Math.min(3, Math.floor((H - y - 2) / 3));
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      px(x + i * 4, y + j * 3, '#1a2230', 3, 2); px(x + i * 4, y + j * 3, '#3a5a8a', 2, 1);
+      if (r() < 0.2) px(x + i * 4 + 1, y + j * 3 + 1, '#8a9aa8');
+    }
+  } else if (k === 1) {   // a water tank on legs, round from above
+    px(x + 1, y + 6, '#00000044', 7, 2);
+    px(x + 1, y, '#3a2a1c', 6, 7); px(x, y + 1, '#3a2a1c', 8, 5);
+    px(x + 1, y + 1, '#7a5a3a', 6, 5); px(x + 2, y + 1, '#9a7a52', 4, 1); px(x + 3, y + 3, '#2a1e14', 2, 1);
+  } else if (k === 2) {   // AC units with a duct between them
+    const n = 2 + Math.floor(r() * 2);
+    px(x + 2, y + 2, '#4a4640', n * 5 - 2, 1);
+    for (let i = 0; i < n; i++) { px(x + i * 5, y, '#1c1916', 4, 4); px(x + i * 5, y, '#a8a49a', 3, 3); px(x + i * 5 + 1, y + 1, '#4a4640'); }
+  } else if (k === 3) {   // a roof garden, long gone to seed
+    const w = Math.min(10, W - x - 2), h = Math.min(7, H - y - 2);
+    px(x, y, '#2e4220', w, h);
+    for (let i = 0; i < w * h; i++) px(x + ri(0, w), y + ri(0, h), ['#4e6a30', '#5e7a38', '#6a8a40', '#e8e0f0'][ri(0, 4)]);
+  } else if (k === 4 && W > 20 && H > 16) {   // a painted helipad
+    const s = 9, cx = Math.floor(W / 2) - 4, cy = Math.floor(H / 2) - 4;
+    px(cx, cy, '#4a4a46', s, s); px(cx + 1, cy + 1, '#5a5a54', s - 2, s - 2);
+    px(cx + 2, cy + 2, '#d8c890', 1, 5); px(cx + 6, cy + 2, '#d8c890', 1, 5); px(cx + 3, cy + 4, '#d8c890', 3, 1);
+  } else {   // a skylight, its glass mostly out
+    px(x, y, '#1c1916', 8, 6); px(x + 1, y + 1, '#2a3440', 6, 4);
+    for (let i = 0; i < 4; i++) if (r() < 0.6) px(x + 1 + ri(0, 6), y + 1 + ri(0, 4), '#6a8aa0');
+    px(x + 4, y, '#1c1916', 1, 6);
+  }
+}
+
 export function wallCanvas(w, U, districtOf) {
-  const W = Math.max(3, Math.round(w.w / U)), H = Math.max(3, Math.round(w.h / U)), F = { b: 6, w: 4, t: 3, s: 2, f: 3 }[w.k] || 2;
+  const W = Math.max(3, Math.round(w.w / U)), H = Math.max(3, Math.round(w.h / U)), F = { b: 6, w: 4, t: 3, s: 2, f: 3, v: 4, k: 4, r: 2, x: 5, n: 2, p: 6, h: 3 }[w.k] || 2;
   const c = document.createElement('canvas'); c.width = W; c.height = H + F; c.F = F;
   const g = c.getContext('2d'), r = seeded(w.x * 7919 + w.y * 31), ri = (a, b) => Math.floor(a + r() * (b - a));
   const px = (x, y, col, ww = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
@@ -31,6 +65,7 @@ export function wallCanvas(w, U, districtOf) {
       px(hx - 1, hy - 1, '#4e4943', hw + 2, hh + 2); px(hx, hy, '#120f0d', hw, hh);
       for (let k = 0; k < 2; k++) px(hx - 1, hy + ri(0, hh), '#8a5434', hw + 2, 1);
     }
+    roof(px, r, ri, W, H, d);
     for (let i = 0; i < 3; i++) { const cx = r() < 0.5 ? 0 : W - 3, cy = r() < 0.5 ? 0 : H - 3; g.clearRect(cx, cy, ri(2, 4), ri(1, 3)); }
     px(0, H, '#1c1916', W, F); px(1, H, face, W - 2, F - 1);
     vines(g, r, W, H + F);
@@ -83,6 +118,74 @@ export function wallCanvas(w, U, districtOf) {
     for (let i = 0; i < L; i += 7) horiz ? px(i, 0, '#3a4048', 1, H + F) : px(0, i, '#3a4048', W, 1);
     horiz ? px(0, 0, '#a8b4bc', W, 1) : px(0, 0, '#a8b4bc', 1, H);
     c.see = true;
+  } else if (w.k === 'v') {   // a dead bus: faded livery, a row of windows, roof vents, one end burnt out
+    const horiz = W >= H, L = horiz ? W : H, T = horiz ? H : W, at = (i, j, col, a = 1, b = 1) => (horiz ? px(i, j, col, a, b) : px(j, i, col, b, a));
+    const [body, stripe, dark] = [['#c8a040', '#7a3a22', '#7e6428'], ['#6a8a8e', '#e0d8c0', '#405a5e'], ['#b0aca0', '#3a5a8a', '#6e6a60']][Math.floor(r() * 3)];
+    px(0, 0, '#0c0a08', W, H); at(1, 1, body, L - 2, T - 2);
+    at(1, 1, dark, L - 2, 1); at(1, T - 2, dark, L - 2, 1);
+    for (let i = 3; i < L - 3; i += 4) { at(i, 1, '#1e2830', 3, 1); at(i, T - 2, '#1e2830', 3, 1); }
+    at(1, Math.floor(T / 2), stripe, L - 2, 1);
+    for (let i = 0; i < 3; i++) at(Math.floor(L * (0.25 + i * 0.25)) - 1, Math.floor(T / 2) - 1, '#3a3631', 3, 3);
+    const burnt = r() < 0.5, b0 = burnt ? 1 : L - Math.floor(L * 0.35) - 1, bl = Math.floor(L * 0.35);
+    for (let i = 0; i < bl * T / 2; i++) at(b0 + ri(0, bl), ri(1, T - 1), r() < 0.6 ? '#1a1410' : '#5a2e18');
+    at(burnt ? L - 2 : 1, 1, '#e8e0b0', 1, 1); at(burnt ? L - 2 : 1, T - 2, '#e8e0b0', 1, 1);
+    px(0, H, '#0c0a08', W, F); px(1, H, '#2a221a', W - 2, F - 1);
+    for (let x = 2; x < W - 2; x += 5) px(x, H + 1, '#3e4a54', 3, F - 2);
+    vines(g, r, W, H + F);
+  } else if (w.k === 'k') {   // a newsstand: a striped awning on a little cabin, posters peeling off its front
+    const [a, b] = [['#7a2a22', '#d8ccb0'], ['#2a4a6a', '#d8ccb0'], ['#3a5a2a', '#c8b890']][Math.floor(r() * 3)];
+    px(0, 0, '#0c0a08', W, H);
+    for (let x = 1; x < W - 1; x++) px(x, 1, (Math.floor(x / 3) % 2) ? a : b, 1, H - 2);
+    px(1, H - 2, '#1a1410', W - 2, 1); px(1, 1, '#ffffff22', W - 2, 1);
+    if (r() < 0.6) { const hx = ri(2, W - 6), hy = ri(2, H - 5); px(hx, hy, '#120f0d', ri(2, 4), ri(2, 3)); }
+    px(0, H, '#0c0a08', W, F); px(1, H, '#4a3a2c', W - 2, F - 1);
+    for (let x = 2; x < W - 3; x += 4) px(x, H + 1, ['#c8b890', '#d86a3a', '#8ab0c8', '#e0d070'][ri(0, 4)], 3, F - 2);
+  } else if (w.k === 'r') {   // a rubble heap: brick, concrete chunks and rebar, ragged at the edges
+    px(0, 0, '#2a221c', W, H + F);
+    for (let i = 0; i < (W * (H + F)) / 2.2; i++) px(ri(0, W), ri(0, H + F), ['#7d5c46', '#5e4433', '#77716a', '#68625b', '#9a7a5e', '#4c4741'][ri(0, 6)], ri(1, 3), ri(1, 3));
+    for (let i = 0; i < W / 6; i++) { const x = ri(1, W - 4), y = ri(1, H); px(x, y, '#8a5434', ri(2, 5), 1); }
+    for (let i = 0; i < (W * H) / 90; i++) { const x = ri(1, W - 4), y = ri(1, H - 2); px(x, y, '#9a948a', 3, 2); px(x, y + 2, '#3a3631', 3, 1); }
+    px(0, H + F - 1, '#1c1916', W, 1);
+    for (let i = 0; i < W; i++) if (r() < 0.45) g.clearRect(i, 0, 1, ri(1, 3));
+    for (let i = 0; i < H + F; i++) { if (r() < 0.5) g.clearRect(0, i, ri(1, 3), 1); if (r() < 0.5) g.clearRect(W - ri(1, 3), i, 3, 1); }
+    vines(g, r, W, H + F);
+  } else if (w.k === 'x') {   // a shipping container: ribbed steel in a faded colour, a stencilled number, rust
+    const horiz = W >= H, L = horiz ? W : H, T = horiz ? H : W, at = (i, j, col, a = 1, b = 1) => (horiz ? px(i, j, col, a, b) : px(j, i, col, b, a));
+    const [base, rib, rust] = [['#8a3a26', '#6a2a1c', '#a85a30'], ['#2e5a6a', '#204650', '#8a5a34'], ['#6a6a2e', '#50501e', '#8a5a30'], ['#9a8a6a', '#7a6a50', '#8a5434'], ['#4a5a74', '#38465a', '#8a5434']][Math.floor(r() * 5)];
+    px(0, 0, '#0a0806', W, H); px(1, 1, base, W - 2, H - 2);
+    for (let i = 2; i < L - 2; i += 2) at(i, 1, rib, 1, T - 2);
+    at(1, 1, '#0a0806', 1, T - 2); at(L - 2, 1, '#0a0806', 1, T - 2);
+    for (let i = 0; i < (W * H) / 25; i++) px(ri(1, W - 2), ri(1, H - 2), rust, ri(1, 3), 1);
+    if (T > 6) { const sx = ri(3, Math.max(4, L - 10)); for (let i = 0; i < 6; i += 2) at(sx + i, Math.floor(T / 2) - 1, '#e8e0c8', 1, 2); }
+    px(0, H, '#0a0806', W, F); px(1, H, rib, W - 2, F - 1);
+    for (let x = 2; x < W - 2; x += 2) px(x, H + 1, base, 1, F - 2);
+    if (horiz) { px(W - 5, H + 1, '#2a2420', 1, F - 2); px(W - 3, H + 1, '#2a2420', 1, F - 2); }
+  } else if (w.k === 'n') {   // a dry fountain: a stone basin, black water in the bottom, a broken spout in the middle
+    px(0, 0, '#1c1916', W, H); px(1, 1, '#9a9282', W - 2, H - 2); px(1, 1, '#b4ac9a', W - 2, 1);
+    const rim = Math.max(2, Math.floor(Math.min(W, H) / 8));
+    px(rim, rim, '#4a4440', W - 2 * rim, H - 2 * rim); px(rim + 1, rim + 1, '#2a2622', W - 2 * rim - 2, H - 2 * rim - 2);
+    for (let i = 0; i < (W * H) / 30; i++) { const x = ri(rim + 1, W - rim - 2), y = ri(rim + 1, H - rim - 2); px(x, y, r() < 0.5 ? '#1e2a30' : '#2a3a2a', ri(1, 4), 1); }
+    for (let i = 0; i < 3; i++) px(ri(rim + 2, W - rim - 4), ri(rim + 2, H - rim - 3), '#5a7a8a', 2, 1);
+    const cx = Math.floor(W / 2), cy = Math.floor(H / 2);
+    px(cx - 2, cy - 2, '#1c1916', 5, 5); px(cx - 1, cy - 1, '#9a9282', 3, 3); px(cx, cy - 1, '#c4bca8');
+    for (let i = 0; i < (W + H) / 6; i++) px(ri(1, W - 1), r() < 0.5 ? ri(1, rim) : ri(H - rim, H - 1), r() < 0.5 ? '#7a7264' : '#5a6e34');
+    px(0, H, '#1c1916', W, F); px(1, H, '#6a6458', W - 2, F - 1);
+    vines(g, r, W, H + F);
+  } else if (w.k === 'p') {   // a plinth: a stone block whose statue is gone, only its feet left, and a name nobody reads
+    px(0, 0, '#1c1916', W, H); px(1, 1, '#a8a090', W - 2, H - 2); px(1, 1, '#c4bca8', W - 2, 1); px(1, H - 2, '#7a7264', W - 2, 1);
+    const fx = Math.floor(W / 2) - 2, fy = Math.floor(H / 2) - 1;
+    if (r() < 0.6) { px(fx, fy, '#3a5a4a', 2, 2); px(fx + 3, fy, '#3a5a4a', 2, 2); px(fx, fy, '#5a8a6a'); px(fx + 3, fy, '#5a8a6a'); }
+    else { px(fx, fy - 1, '#2a2622', 5, 4); px(fx + 1, fy, '#4a4440', 3, 2); }
+    for (let i = 0; i < 3; i++) px(ri(1, W - 2), ri(1, H - 2), '#6a6458');
+    px(0, H, '#1c1916', W, F); px(1, H, '#8a8272', W - 2, F - 1);
+    for (let x = 3; x < W - 3; x += 2) if (r() < 0.7) px(x, H + Math.floor(F / 2), '#4a4440');
+    vines(g, r, W, H + F);
+  } else if (w.k === 'h') {   // a planter gone wild: a concrete trough, its hedge long past shape
+    px(0, 0, '#0e140a', W, H); px(1, 1, '#3e5a26', W - 2, H - 2);
+    for (let i = 0; i < (W * H) / 1.6; i++) px(ri(1, W - 1), ri(1, H - 1), ['#4e6a30', '#5e7a38', '#2e4220', '#6a8a40'][ri(0, 4)]);
+    for (let i = 0; i < (W * H) / 40; i++) px(ri(1, W - 1), ri(1, H - 1), ['#e8e0f0', '#f0d8a0', '#d86a6a'][ri(0, 3)]);
+    for (let i = 0; i < W; i++) if (r() < 0.4) g.clearRect(i, 0, 1, 1);
+    px(0, H, '#1c1916', W, F); px(1, H, '#8a8272', W - 2, F - 1); px(1, H, '#a8a090', W - 2, 1);
   } else {
     const horiz = W > H, L = horiz ? W : H, T = horiz ? H : W, at = (i, j, col, a = 1, b = 1) => (horiz ? px(i, j, col, a, b) : px(j, i, col, b, a));
     const flip = r() < 0.5, x = i => (flip ? L - 1 - i : i), run = (i, n, j, m, col) => { for (let k = 0; k < n; k++) at(x(i + k), j, col, 1, m); };

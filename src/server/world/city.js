@@ -14,11 +14,13 @@ export function getRecast() {
   return Recast;
 }
 
+// what each district is built from, by weight. Besides the shared pieces each has its own: downtown's dead buses and
+// newsstands, the ruins' rubble heaps, the yard's shipping containers, the plaza's fountains, plinths and planters
 const DISTRICTS = {
-  downtown: { b: 5, c: 2, w: 1, corner: 1, shell: 0.5 },
-  ruins:    { shell: 4, corner: 3, w: 2, b: 1, c: 1 },
-  yard:     { bunker: 3, fence: 2.5, t: 2, c: 1.5, w: 1 },
-  plaza:    { c: 2, bunker: 2, w: 1.5, t: 1.5, corner: 1 },
+  downtown: { b: 5, c: 2, w: 1, corner: 1, shell: 0.5, bus: 1, kiosk: 0.8 },
+  ruins:    { shell: 4, corner: 3, w: 2, b: 1, c: 1, rubble: 2 },
+  yard:     { bunker: 3, fence: 2.5, t: 2, c: 1.5, w: 1, box: 2.5 },
+  plaza:    { c: 2, bunker: 2, w: 1.5, t: 1.5, corner: 1, fountain: 0.6, plinth: 1, planter: 1.2 },
 };
 const COVER_BY = { downtown: ['w', 'c'], ruins: ['w', 'c'], yard: ['s', 't'], plaza: ['s', 'c'] };
 
@@ -90,13 +92,32 @@ export function generateCityWalls(half, random) {
           { x, y, w: Sz, h: Th }, { x, y: y + Sz - Th, w: Sz, h: Th }, { x, y: y + Th, w: Th, h: Sz - 2 * Th }, { x: x + Sz - Th, y: y + Th, w: Th, h: Sz - 2 * Th }];
         sides.splice(open, 1); return sides.map(r => ({ ...r, k: 's' }));
       }
+      case 'bus': { const [w, h] = flip(v, rand(130, 170), 40); return [{ x, y, w, h, k: 'v' }]; }
+      case 'kiosk': { const sz = rand(34, 46); return [{ x, y, w: sz, h: sz, k: 'k' }]; }
+      case 'rubble': {   // a heap: a core and a few lumps slumped against it
+        const W = rand(60, 110), H = rand(40, 80), res = [{ x, y, w: W, h: H }];
+        for (let i = 0, n = 1 + Math.floor(random() * 3); i < n; i++) {
+          const lw = rand(24, 46), lh = rand(20, 36), side = Math.floor(random() * 4);
+          res.push(side === 0 ? { x: x + rand(0, W - lw), y: y - lh + 6, w: lw, h: lh } : side === 1 ? { x: x + rand(0, W - lw), y: y + H - 6, w: lw, h: lh }
+            : side === 2 ? { x: x - lw + 6, y: y + rand(0, H - lh), w: lw, h: lh } : { x: x + W - 6, y: y + rand(0, H - lh), w: lw, h: lh });
+        }
+        return res.map(r => ({ ...r, k: 'r' }));
+      }
+      case 'box': {   // shipping containers, one or two side by side
+        const L = rand(110, 130), Th = 44, res = [flip(v, L, Th)];
+        if (random() < 0.45) res.push(flip(v, L - (random() < 0.5 ? 0 : 30), Th));
+        return res.map(([w, h], i) => (v ? { x: x + i * Th, y, w, h } : { x, y: y + i * Th, w, h })).map(r => ({ ...r, k: 'x' }));
+      }
+      case 'fountain': { const sz = rand(80, 110); return [{ x, y, w: sz, h: sz, k: 'n' }]; }
+      case 'plinth': { const sz = rand(32, 42); return [{ x, y, w: sz, h: sz, k: 'p' }]; }
+      case 'planter': { const [w, h] = flip(v, rand(80, 140), 24); return [{ x, y, w, h, k: 'h' }]; }
       case 'fence': {
         const L = rand(180, 320), gap = 50, at = rand(30, L - 30 - gap), Th = 10;
         return [[0, at], [at + gap, L - at - gap]].filter(([, l]) => l > 20).map(([o, l]) => (v ? { x, y: y + o, w: Th, h: l } : { x: x + o, y, w: l, h: Th })).map(r => ({ ...r, k: 'f' }));
       }
     }
   };
-  const GAP = { b: 90, w: 80, c: 60, t: 70, s: 60, f: 60 };
+  const GAP = { b: 90, w: 80, c: 60, t: 70, s: 60, f: 60, v: 70, k: 60, r: 60, x: 70, n: 80, p: 60, h: 60 };
   const add = r => { out.push(r); placed.add(r); };
   const place = rs => {
     rs = rs.map(r => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h), k: r.k }));

@@ -96,7 +96,7 @@ target('range counterplay: long guns are at their best at long range', expect =>
 test('every gun kills at a readable pace (median 0.8-2.0 s from the first hit)', () => {
   for (const [k, w] of Object.entries(res.weapons)) {
     const t = med(w.ttk);
-    assert.ok(t >= 0.8 && t <= 2, `${k}: median time to kill ${t.toFixed(2)} s`);
+    assert.ok(t >= 0.8 - 1e-9 && t <= 2 + 1e-9, `${k}: median time to kill ${t.toFixed(2)} s`);   // (ticks of 1/30 s: 24 of them sum to 0.79999...)
   }
 });
 

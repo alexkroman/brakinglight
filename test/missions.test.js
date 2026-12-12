@@ -104,7 +104,7 @@ test('RECORD: every record mission takes its seconds in sight, no more, and only
     const target = () => (m.at === 'ghost' ? C.ghost : m.at === 'warden' ? w.warden : m.at === 'rig' ? other : w.sentries.find(s => s.state === 'in' && !s.elite && s.kind === m.kind));
     assert.ok(target(), `${m.id}: there is one to film`);
     const at = () => { const t = target(); return inSight(w, t, 200); };
-    const t = until(w, p, m.n + 10, () => { holdFire(w); if (other) put(other, p, 200); else { const s = at(); put(p, s); } });
+    const t = until(w, p, m.n + 10, () => { holdFire(w); if (other) put(other, inSight(w, p, 200)); else { const s = at(); put(p, s); } });
     assert.ok(p.cmet && t >= m.n - 0.1 && t <= m.n + 0.5, `${m.id}: ${t.toFixed(1)} s in sight for ${m.n}`);
     assert.ok(p.jobDone && p.bounty === m.pay / 2, `${m.id}: half pays at once`);
   }
