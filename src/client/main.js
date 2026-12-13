@@ -398,7 +398,10 @@ function sendSteps(scene) {   // one input per fixed step that's due
         if (scene && scene.U) { const left = mag.ammo; fx.push(() => scene.onLocalShot(self, W, left)); }
       }
     }
-    Object.assign(moveInput.data, { dx: mvS.x, dy: mvS.y, a: aimA ?? 0, aiming: aimA !== null, f, s: slowed });
+    // (signal lost: the server has stopped your rig where it was, so it stands still here too, and doesn't snap back a
+    // long way when the link's back)
+    const held = linkDown;
+    Object.assign(moveInput.data, { dx: held ? 0 : mvS.x, dy: held ? 0 : mvS.y, a: aimA ?? 0, aiming: !held && aimA !== null, f: f && !held, s: slowed });
     moveInput.send();
   }
   for (const f of fx) f();
