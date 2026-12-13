@@ -36,7 +36,7 @@ export const CT = {
   SPOTS: { relay: 3, pumps: 3, sheds: 3, depots: 3, respawn: 40, remnants: 6 },
   // a Seal depot: its health, body, how often a hit is heard, its packs (the first at the first hit, then one every
   // wave[1] s while it's under fire), what it spills, and how long till the recovery drones restock a wrecked one
-  DEPOT: { hp: 1400, r: 18, loud: 1, wave: [0, 12], pack: [2, 3], spill: 150, back: 75 },
+  DEPOT: { hp: 1800, r: 18, loud: 1, wave: [0, 12], pack: [2, 3], spill: 150, back: 75 },
   // the live tag: when the first is lit, how long till the next once one has left the city (or burnt out lying
   // loose), how often its carrier is heard, and the packs the Seal sends at its carrier (the first wave[0] s after
   // it's taken up, then one every wave[1] s)
