@@ -257,7 +257,7 @@ async function phone(browser, n, results, crews) {
     wire(); setInterval(wire, 500);
     setInterval(() => {
       const st = brakinglight.room.state, me = st.players.get(String(brakinglight.me)); if (!me || me.s !== 'in') return;
-      const v = (o, k) => o[k], mx = v(me, 'x'), my = v(me, 'y'); let best = null, bd = 260;
+      const v = (o, k) => o[k], at = brakinglight.selfAt || me, mx = at.x, my = at.y; let best = null, bd = 260;   // (from where its rig is drawn)
       // (a RECORD step's target is left alone unless it's on top of you: shooting it would end the take)
       const spare = pt.spare, consider = (o, x, y) => { const d = Math.hypot(x - mx, y - my); if (spare && d > 140 && Math.hypot(x - spare.x, y - spare.y) < 40) return; if (d < bd) { bd = d; best = { x, y }; } };
       st.players.forEach((o, k) => { if (k !== String(brakinglight.me) && o.s === 'in' && !(me.team && o.team === me.team)) consider(o, v(o, 'x'), v(o, 'y')); });   // (not a crewmate)
@@ -305,7 +305,7 @@ async function phone(browser, n, results, crews) {
     });
     return { pads: [...st.pads].map(d => ({ x: d.x, y: d.y, open: d.open, call: d.call, in: d.in, out: d.out })), goals, took,
       kit: kit.filter(Boolean).join('+') + (me.mods ? `(${me.mods})` : ''), s: me.s, hp: me.hp, ar: me.ar, kills: me.kills, salvage: me.salvage,
-      relics: me.relics, cores: me.cores, ext: me.ext, t: st.t, x: me.x, y: me.y, up, foes, sentries: st.sentries.size, build: me.build, side: me.side,
+      relics: me.relics, cores: me.cores, ext: me.ext, t: st.t, ...(me.s === 'in' && brakinglight.selfAt || { x: me.x, y: me.y }), sx: me.x, sy: me.y,   // (steered by where its rig is drawn, as a person steers) up, foes, sentries: st.sentries.size, build: me.build, side: me.side,
       killer: me.killer, stash: +localStorage.rstash || 0, bank: JSON.parse(localStorage.rarchive || '[]').length, perf: brakinglight.perf || null,
       shots: pt.shots, aimOn: pt.aimOn, ticks: pt.ticks, last: pt.last, jobs: pt.jobs, jobPay: pt.jobPay,
       mission: brakinglight.mission, cargo: me.cargo ? me.cargo.split(',').filter(Boolean) : [], cp: me.cp, cn: me.cn, wup: st.wup, wx: st.wx, wy: st.wy,

@@ -23,6 +23,7 @@ let worlds = 0;
 const VIEW = 1100, VIEW_OUT = 1250, VIEW_OUT2 = VIEW_OUT * VIEW_OUT, FEED2 = TUNE.FEED_R * TUNE.FEED_R;
 const DRAIN = +process.env.DRAIN_SECS || 280;
 const RECONNECT = 30;
+const INPUT_STALE_MS = 1200;   // no stick from a phone this long: its rig stops (as the phone stops it: main.js)
 const EVAC_SPARE = 25;   // seconds between the pads shutting and the server going: a called lift lands, the phones move
 const PLACED = new Set(['b', 'h', 'w', 'x', 'B', 'X', 'D', 'm']);
 const halt = (m, p) => { if (p) { m.input(p, 'input', { dx: 0, dy: 0, a: 0, aiming: false, f: false }); p.pull = false; } };
@@ -84,9 +85,14 @@ export class WorldRoom extends Room {
 
   step() {
     const w = this.world, t0 = performance.now();
+    const now = Date.now();
     for (const client of this.clients) {
-      const inp = client.userData && this.inputs.get(client.sessionId).next();
-      if (inp) w.input(client.userData.p, 'input', inp);
+      const u = client.userData; if (!u) continue;
+      const inp = this.inputs.get(client.sessionId).next();
+      if (inp) { w.input(u.p, 'input', inp); u.inT = now; u.stale = false; }
+      // (a phone sends its stick every frame: none for a while is a link stalling, so the rig stops where it is rather
+      // than walking on with the last stick, as the phone stops it on its side, and nothing snaps when the link's back)
+      else if (!u.stale && now - (u.inT ?? now) > INPUT_STALE_MS) { halt(w, u.p); u.stale = true; }
     }
     w.update();
     for (const client of this.clients) if (client.userData) client.userData.eye = this.watch(client);

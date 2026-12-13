@@ -398,9 +398,9 @@ function sendSteps(scene) {   // one input per fixed step that's due
         if (scene && scene.U) { const left = mag.ammo; fx.push(() => scene.onLocalShot(self, W, left)); }
       }
     }
-    // (signal lost: the server has stopped your rig where it was, so it stands still here too, and doesn't snap back a
-    // long way when the link's back)
-    const held = linkDown;
+    // (the link stalling, or lost: the server stops your rig where it is when your stick stops coming (room.js
+    // INPUT_STALE_MS), so it stands still here too, and doesn't snap back a long way when the link's back)
+    const held = linkDown || performance.now() - heard > 1200;
     Object.assign(moveInput.data, { dx: held ? 0 : mvS.x, dy: held ? 0 : mvS.y, a: aimA ?? 0, aiming: !held && aimA !== null, f: f && !held, s: slowed });
     moveInput.send();
   }
@@ -3188,6 +3188,7 @@ window.brakinglight = { pickBuild: id => pickBuild(id), get build() { return bui
     return j ? { id: j.id, type: S.typeOf(j), offered: !testJob } : null;
   },
   get launches() { return launches; },
+  get selfAt() { return myDrone ? { x: myDrone.value('x'), y: myDrone.value('y') } : null; },   // (tests: where your rig is drawn: the prediction, ahead of the server's word)
   get link() { return { down: linkDown, ...linkLog }; }, get crewLink() { return crewLink(); },   // (tests: the signal, and the invite link SHARE CREW sends)   // (tests: the launch event, which sets this life's mission, comes a beat after the phone is in)
   get mission() {
     const st = room && room.state, self = st && st.players && st.players.get(String(me)), j = launchedJob;
