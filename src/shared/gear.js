@@ -410,7 +410,7 @@ export const needsWarden = j => !!j && (j.goal === 'warden' || j.at === 'warden'
 for (const j of [...ALL_BOUNTIES, ...CONTRACT_STEPS]) j.type = typeOf(j);
 // a SABOTAGE or MARKED bounty is about a place as a contract step is (the Seal's depots, the live tag): contracts.js
 // works it, and the phone points at it, the same way
-export const PLACE_GOAL = { wreck: 'depot', marked: 'tag' };
+export const PLACE_GOAL = { wreck: 'depot', marked: 'tag', tagkill: 'tag' };   // (tagkill: the phone points at the tag, and every map shows its carrier)
 for (const b of ALL_BOUNTIES) if (PLACE_GOAL[b.goal]) b.at = PLACE_GOAL[b.goal];
 // a job contracts.js works (a contract step, or a bounty about a place)
 export const placeJob = j => !!(j && (j.contract || PLACE_GOAL[j.goal]));

@@ -1349,7 +1349,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       const hit = time - b.hurtT < 1 ? close : 0;   // (once going, only being shot turns it round)
       if (pad.call && dist(b, pad) < PAD_R) return 1 - 0.4 * hit;   // the lift is coming and it's on the pad: hold it
       if (pad.call && b.salvage > 0 && dist(b, pad) < 350 && dist(b, pad) / SPEED < EXTRACT - (time - pad.call.t) - 1) return 0.9 - 0.3 * hit;   // ride a lift that's coming
-      const fetched = b.job && b.job.goal === 'fetch' && C.carrying(b, b.job.cargo);   // (a contract's cargo, to get out)
+      const fetched = b.job && ((b.job.goal === 'fetch' && C.carrying(b, b.job.cargo)) || (b.job.goal === 'marked' && b.jobDone && C.carrying(b, 'tag')));   // (a contract's cargo, or a tag kept its seconds: to get out)
       const want = Math.max(b.salvage / b.greed, bagFull(b) || fetched ? 1 : 0, b.st?.relicOut && b.relics.length ? 1 : 0, age(b) / b.life, b.salvage > 0 ? sat((70 - b.hp - b.ar) / 20) : 0);
       return (want >= 1 ? 0.8 : 0.28 * want * want * want) * (1 - 0.6 * close) + (want >= 0.6 ? 0.1 * sat(threatsNear(b)) : 0);
     },

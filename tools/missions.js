@@ -3,7 +3,8 @@
 // and what the city did about it (depots wrecked, packs the Seal sent, tags picked up and carriers downed, and by whom).
 // A mission that's never done, done in a few seconds, or a death sentence shows up here before a person plays it.
 //
-//   node tools/missions.js [--ids shelf,racks,lit,burn,ear,putout,haul,meters] [--seeds 4] [--mins 5] [--pinned 5] [--rigs 20]
+//   node tools/missions.js [--ids shelf,racks,lit,burn,ear,putout,haul,meters] [--seeds 4] [--mins 5] [--pinned 5] [--rigs 20] [--with lit]
+// --with: as many bots again pinned to this mission too (a HUNT for the tag's carrier wants carriers in the city)
 import { parseArgs } from 'node:util';
 import * as G from '../src/server/world/index.js';
 import * as S from '../src/shared/sim.js';
@@ -11,9 +12,9 @@ import { pct } from './stats.js';
 
 const { values: cli } = parseArgs({ options: {
   ids: { type: 'string', default: 'shelf,racks,fewer,lit,burn,longlight,ear,spares,putout,haul,meters' },
-  seeds: { type: 'string', default: '4' }, mins: { type: 'string', default: '5' }, pinned: { type: 'string', default: '5' }, rigs: { type: 'string', default: '20' },
+  seeds: { type: 'string', default: '4' }, mins: { type: 'string', default: '5' }, pinned: { type: 'string', default: '5' }, rigs: { type: 'string', default: '20' }, with: { type: 'string', default: '' },
 } });
-const IDS = cli.ids.split(','), SEEDS = +cli.seeds, SECS = +cli.mins * 60, PINNED = +cli.pinned, RIGS = +cli.rigs;
+const WITH = cli.with ? S.bountyById(cli.with) : null, IDS = cli.ids.split(','), SEEDS = +cli.seeds, SECS = +cli.mins * 60, PINNED = +cli.pinned, RIGS = +cli.rigs;
 await G.init();
 const r1 = n => (Number.isFinite(n) ? n.toFixed(1) : '-');
 
@@ -25,7 +26,7 @@ function play(id, seed) {
   const depotsOn = () => C.depots.filter(d => d.on).length;
   let on = depotsOn(), seen = new Set(w.sentries.map(t => t.id));
   for (let i = 0; w.time < SECS; i++) {
-    for (const p of Object.values(w.players)) if (p.bot && p.forceJob === undefined) p.forceJob = pinned++ < PINNED ? job : null;
+    for (const p of Object.values(w.players)) if (p.bot && p.forceJob === undefined) p.forceJob = pinned < PINNED ? job : WITH && pinned < 2 * PINNED ? WITH : null, pinned++;
     w.update();
     for (const p of Object.values(w.players)) if (p.forceJob === job && p.state === 'in' && p.jobDone && p.log && p.doneAt === undefined) { p.doneAt = w.time - p.log.t0; out.doneAt.push(p.doneAt); }
     for (const p of Object.values(w.players)) if (p.state !== 'in') p.doneAt = undefined;

@@ -594,6 +594,11 @@ export function makeContracts(ctx) {
         if (dd < r + 60 && seen) b.cShoot = d;
         return { x: d.x, y: d.y, stand: dd < r && seen };
       }
+      if (j.goal === 'tagkill') {   // after whoever has the live tag (every map shows them), else where it lies
+        const c = tagCarrier();
+        if (c && c !== b) return { x: c.x, y: c.y, stand: false };
+        const lt = tagLying(); return lt ? { x: lt.x, y: lt.y, stand: false } : null;
+      }
       if (j.goal === 'marked') {   // to the tag where it lies; once it's carried (by anyone), nothing to walk to
         if (carrying(b, 'tag')) return null;
         const lt = tagLying(); return lt ? { x: lt.x, y: lt.y, stand: false } : null;
