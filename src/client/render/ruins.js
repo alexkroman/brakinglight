@@ -56,6 +56,9 @@ export function wallCanvas(w, U, districtOf) {
     const pick = r(), [base, seam, dk, lt, face] = pals[d === 'ruins' ? (pick < 0.6 ? 1 : 0) : d === 'downtown' ? (pick < 0.55 ? 0 : 2) : pick < 0.5 ? 0 : pick < 0.75 ? 1 : 2];
     px(0, 0, '#1c1916', W, H); px(1, 1, base, W - 2, H - 2);
     for (let x = ri(4, 9); x < W - 2; x += ri(8, 14)) px(x, 1, seam, 1, H - 2);
+    // a parapet round the roof, lit on its top and left and in shade on its bottom and right, so the block stands up
+    px(1, 1, lt, W - 2, 1); px(1, 1, lt, 1, H - 2); px(2, H - 2, face, W - 3, 1); px(W - 2, 2, face, 1, H - 3);
+    px(2, 2, dk, W - 4, 1); px(2, 2, dk, 1, H - 4);
     for (let i = 0; i < (W * H) / 60; i++) px(ri(1, W - 4), ri(1, H - 4), r() < 0.5 ? dk : lt, ri(1, 4), ri(1, 3));
     for (let i = 0; i < (W * H) / 260; i++) { const x = ri(2, W - 6), y = ri(2, H - 6); if (r() < 0.6) { px(x, y, '#1c1916', 4, 3); px(x, y, lt, 3, 2); px(x + 1, y, '#9a948a', 1, 1); } else { px(x, y, '#2a3440', ri(3, 6), 2); px(x + 1, y, '#5a6a78'); } }
     for (let i = 0; i < 2; i++) if (r() < 0.6) { const x = ri(2, W - 6), y = ri(2, H - 5); for (let k = 0; k < 8; k++) px(x + ri(0, 5), y + ri(0, 3), r() < 0.5 ? '#4e6a30' : '#5e7a38'); }
@@ -204,16 +207,20 @@ export function wallCanvas(w, U, districtOf) {
   return c;
 }
 
+// the ground under everything: a 128 px tile with no straight lines in it, so its repeat doesn't show as a grid
 export function groundCanvas() {
-  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
   const g = c.getContext('2d'), r = seeded(1234), ri = (a, b) => Math.floor(a + r() * (b - a));
-  const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x & 63, y & 63, w, h); };
-  px(0, 0, '#3f3a34', 64, 64);
-  for (let i = 0; i < 300; i++) px(ri(0, 64), ri(0, 64), r() < 0.5 ? '#46403a' : '#37322d');
-  for (let i = 0; i < 7; i++) { const x = ri(0, 60), y = ri(0, 60); for (let k = 0; k < 14; k++) px(x + ri(-4, 5), y + ri(-3, 4), r() < 0.5 ? '#5a4a38' : '#6a5640', ri(1, 3), 1); }
-  for (let i = 0; i < 5; i++) { let x = ri(0, 64), y = ri(0, 64); for (let k = 0; k < ri(5, 14); k++) { px(x, y, '#25211d'); x += ri(-1, 2); y += r() < 0.5 ? 1 : 0; } }
-  for (let i = 0; i < 6; i++) { const x = ri(0, 64), y = ri(0, 64); px(x, y, '#5a6630'); px(x + 1, y - 1, '#6e7a38'); if (r() < 0.5) px(x - 1, y, '#4a5428'); }
-  for (let i = 0; i < 10; i++) px(ri(0, 64), ri(0, 64), '#6e665c');
-  for (let x = 4; x < 60; x += 12) px(x, 31, '#7a6c48', 6, 1);
+  const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; for (const ox of [0, -N]) for (const oy of [0, -N]) g.fillRect((x & (N - 1)) + ox, (y & (N - 1)) + oy, w, h); };
+  px(0, 0, '#3f3a34', N, N);
+  for (let i = 0; i < 18; i++) { const x = ri(0, N), y = ri(0, N), R = ri(6, 16); for (let k = 0; k < R * R; k++) px(x + ri(-R, R), y + ri(-R, R) * 0.7 | 0, r() < 0.5 ? '#433d36' : '#3b3631'); }   // soft patches, lighter and darker
+  for (let i = 0; i < 1200; i++) px(ri(0, N), ri(0, N), r() < 0.5 ? '#46403a' : '#37322d');
+  for (let i = 0; i < 22; i++) { const x = ri(0, N), y = ri(0, N); for (let k = 0; k < 14; k++) px(x + ri(-4, 5), y + ri(-3, 4), r() < 0.5 ? '#5a4a38' : '#6a5640', ri(1, 3), 1); }
+  for (let i = 0; i < 14; i++) {   // cracks that wander and sometimes fork
+    let x = ri(0, N), y = ri(0, N), dx = r() < 0.5 ? 1 : -1;
+    for (let k = 0, n = ri(6, 20); k < n; k++) { px(x, y, '#25211d'); if (r() < 0.5) x += dx; else y += 1; if (r() < 0.12) dx = -dx; if (r() < 0.06) px(x + dx * 2, y + 1, '#25211d'); }
+  }
+  for (let i = 0; i < 20; i++) { const x = ri(0, N), y = ri(0, N); px(x, y, '#5a6630'); px(x + 1, y - 1, '#6e7a38'); if (r() < 0.5) px(x - 1, y, '#4a5428'); }
+  for (let i = 0; i < 40; i++) px(ri(0, N), ri(0, N), r() < 0.7 ? '#6e665c' : '#2a2622');
   return c;
 }

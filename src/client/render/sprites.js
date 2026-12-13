@@ -62,25 +62,32 @@ export function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
 }
 
 // the Seal's kinds, each its own shape so you know what you're up against: a watcher (the sentry), a low hound, a tall
-// lancer with its long barrel, a squat mortar with its tube
+// lancer with its long barrel, a squat mortar with its tube. Frame 1 is its stride (the legs swapped), shown while it walks
 const SENTRY_ROWS = {
   watcher: ['..kkkkk..', '.kyykyyk.', 'kyyLELyyk', 'kkkLELkkk', 'kbbbbbbbk', '.kbkbkbk.', '..k...k..'],
-  hound: ['.kkkkkkk.', 'kyyLELyyk', 'kbbbbbbbk', 'k.k...k.k'],
+  hound: ['..kkkkkkk..', '.kyyLELyyk.', 'kyybbbbbyyk', 'kbbbbbbbbbk', '.kbk...kbk.'],
   lancer: ['...kkk...', '..kyyyk..', '..kLELk..', '..kLELk..', '..kbbbk..', '.kkbbbkk.', '.kbbybbk.', '..k...k..', '..k...k..'],
   mortar: ['....kk.....', '...kyyk....', '...kyyk....', '.kkkkkkkkk.', 'kyyyLELyyyk', 'kbbbLELbbbk', 'kbbbbbbbbbk', '.kbk...kbk.'],
 };
+const SENTRY_STRIDE = { watcher: ['...k.k...'], hound: ['..kbk.kbk..'], lancer: ['.k.....k.', '.k.....k.'], mortar: ['..kbk.kbk..'] };
+const stride = (rows, legs) => [...rows.slice(0, rows.length - legs.length), ...legs];
 const SENTRY_TINT = { watcher: ['#e8b830', '#3a3530'], hound: ['#d86a2a', '#3a2820'], lancer: ['#c8d0dc', '#2c3038'], mortar: ['#8a9a4a', '#33361f'] };
-export const sentrySpr = (on, hurt, kind = 'watcher') => sprite(
-  'sentry' + kind + (hurt ? 'h' : on ? 'o' : 'i'),
-  SENTRY_ROWS[kind] || SENTRY_ROWS.watcher,
-  hurt ? { k: '#0d0b09', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
-    : { k: '#0d0b09', y: (SENTRY_TINT[kind] || SENTRY_TINT.watcher)[0], b: (SENTRY_TINT[kind] || SENTRY_TINT.watcher)[1], L: '#5a1a10', E: on ? '#ff3a2a' : '#ff9f1c' },
-);
+export const sentrySpr = (on, hurt, kind = 'watcher', frame = 0) => {
+  if (!SENTRY_ROWS[kind]) kind = 'watcher';
+  const tint = SENTRY_TINT[kind];
+  return sprite(
+    'sentry' + kind + (hurt ? 'h' : on ? 'o' : 'i') + (frame ? 's' : ''),
+    frame ? stride(SENTRY_ROWS[kind], SENTRY_STRIDE[kind]) : SENTRY_ROWS[kind],
+    hurt ? { k: '#0d0b09', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
+      : { k: '#0d0b09', y: tint[0], b: tint[1], L: '#5a1a10', E: on ? '#ff3a2a' : '#ff9f1c' },
+  );
+};
 
 const WARDEN_ROWS = ['...kkkkkkk...', '.kkyykkkyykk.', 'kyybbLLLbbbyk', 'kykLLEEELkykk', 'kkybbLLLbbkyk', 'kkbbbbbbbbbkk', '.kbykbbbkbyk.', '.kk.kbbbk.kk.', '....k...k....'];
-export const wardenSpr = (on, hurt) => sprite(
-  'warden' + (hurt ? 'h' : on ? 'o' : 'i'),
-  WARDEN_ROWS,
+const WARDEN_STRIDE = stride(WARDEN_ROWS, ['...k.....k...']);
+export const wardenSpr = (on, hurt, frame = 0) => sprite(
+  'warden' + (hurt ? 'h' : on ? 'o' : 'i') + (frame ? 's' : ''),
+  frame ? WARDEN_STRIDE : WARDEN_ROWS,
   hurt ? { k: '#0d0b09', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
     : { k: '#0d0b09', y: '#ffbf3f', b: '#2c2824', L: '#6a120a', E: on ? '#ff2a1a' : '#ff7a2a' },
 );

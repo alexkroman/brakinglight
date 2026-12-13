@@ -1760,7 +1760,7 @@ class Battle {
     }
     // wall shadows
     c.globalAlpha = 0.3; c.fillStyle = '#000';
-    this.wallsIn(vx0, vy0, vx1, vy1, wl => c.fillRect(P(wl.x) + 2, P(wl.y) + 2, Math.round(wl.w / U), Math.round(wl.h / U)));
+    this.wallsIn(vx0, vy0, vx1, vy1, wl => { const o = this.wallPic(wl, U), sh = o.c.see ? 1 : Math.ceil(o.c.F / 2) + 1; c.fillRect(P(wl.x) + sh, P(wl.y) + 2, Math.round(wl.w / U), Math.round(wl.h / U)); });   // the taller it stands, the further its shadow falls
     c.globalAlpha = 1;
 
     // extraction pads
@@ -1922,12 +1922,15 @@ class Battle {
     }
     const sents = [];
     st.sentries.forEach((q, id) => {
-      const k = 's' + id, r = shown(q), s = this.seen[k] || (this.seen[k] = { rx: r.x, ry: r.y }); s.rx = r.x; s.ry = r.y;
+      const k = 's' + id, r = shown(q), s = this.seen[k] || (this.seen[k] = { rx: r.x, ry: r.y, mv: -1e9 });
+      if (Math.abs(r.x - s.rx) + Math.abs(r.y - s.ry) > 0.05) s.mv = now;   // walking: it strides
+      s.rx = r.x; s.ry = r.y;
+      const stride = now - s.mv < 150 ? Math.floor(now / 170) % 2 : 0;
       const o = (this.sobj ||= {})[k] || (this.sobj[k] = { id: k }); o.x = q.x; o.y = q.y; o.s = 'in'; o.a = q.a; o.ar = 0; sents.push(o);
       const sv = this.shoveAt(+id, now), X = Math.round(r.x / U) + (sv ? sv.x : 0), Y = Math.round(r.y / U) + (sv ? sv.y : 0), bob = Math.round(Math.sin(now / 300 + X) * 1), boss = !!q.e;
       fillR(c, X - (boss ? 6 : 4), Y + 3, boss ? 13 : 9, 2, '#000', 0.45);
       const hurt = q.hurt || now - (this.flashT[+id] ?? -1e9) < 90;
-      const spr = boss ? wardenSpr(q.on, hurt) : sentrySpr(q.on, hurt, S.SENTRY_KINDS[q.k] || 'watcher');
+      const spr = boss ? wardenSpr(q.on, hurt, stride) : sentrySpr(q.on, hurt, S.SENTRY_KINDS[q.k] || 'watcher', stride);
       put(r.y / U, () => (sv && sv.sq ? drawSquash : drawSpr)(spr, X, Y - 1 + bob));
     });
     sortables.sort((a, b) => a.y - b.y);
