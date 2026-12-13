@@ -281,7 +281,7 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
     const bots = Object.values(g7.players).filter(p => p.bot && p.state === 'in');
     ok(bots.length && bots.every(b => b.job && (S.bountiesOn(g7.deal + g7.shift, b.side).includes(b.job) || S.forSide(b.job, b.side) && b.job.contract) && b.st), "bots take one of the shift's bounties (or a contract on their side's board) too, and play for it");
     g7.dispose(); }
-  ok(['kills', 'sentries', 'vaults', 'crates', 'banked', 'relics', 'full', 'clean', 'unhurt', 'fast', 'warden'].every(k => kinds.has(k)) && kinds.size === 11, 'the pools use every kind of goal');
+  ok(['kills', 'sentries', 'vaults', 'crates', 'banked', 'relics', 'full', 'clean', 'unhurt', 'fast', 'warden', 'wreck', 'marked', 'tagkill'].every(k => kinds.has(k)) && kinds.size === 14, 'the pools use every kind of goal');
   g8.dispose(); g9.dispose();
 }
 { // bots don't get stuck: none stands still for 3 s unless it's searching a crate, on a pad, in a fight, camping, or standing for a contract
@@ -295,7 +295,7 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
       for (const b of Object.values(m.players)) {
         if (b.state !== 'in') { delete seen[b.id]; continue; }
         const h = (seen[b.id] ??= []); h.push({ x: b.x, y: b.y, act: b.act }); if (h.length > 7) h.shift();
-        const onPad = m.pads.some(d => Math.hypot(d.x - b.x, d.y - b.y) < G.PAD_R), busy = h.some(s => ['search', 'fight', 'camp'].includes(s.act)) || (h.slice(0, -1).every(s => s.act === 'contract') && b.job && b.job.contract && b.job.n > 0);   // (a contract to watch, hold, pull, tie or guard: standing there for its seconds is the job; the newest sample may be the tick it set off again)
+        const onPad = m.pads.some(d => Math.hypot(d.x - b.x, d.y - b.y) < G.PAD_R), busy = h.some(s => ['search', 'fight', 'camp'].includes(s.act)) || (h.slice(0, -1).every(s => s.act === 'contract') && S.placeJob(b.job) && (b.job.n > 0 || b.job.goal === 'wreck'));   // (a contract to watch, hold, pull, tie or guard, or a depot to shoot down: standing there is the job; the newest sample may be the tick it set off again)
         if (b.state === 'in' && h.length === 7 && !onPad && !busy && h.every(s => Math.hypot(s.x - b.x, s.y - b.y) < 20)) stuck.push(`seed ${seed} ${b.name} @${m.time | 0}s ${b.act}`);
       }
     }
@@ -1317,7 +1317,7 @@ test('contracts: every step comes from LORE.md, pays like a bounty of its tier, 
   const md = fs.readFileSync(new URL('../LORE.md', import.meta.url), 'utf8');
   const glyphOk = s => /^[A-Z0-9/.,!?:+\-'#() ]+$/.test(s) && s.length <= 80;
   const lines = S.CONTRACT_STEPS.flatMap(s => [s.brief, ...s.after, ...(s.choice ? s.choice.opts.flatMap(o => o.after) : [])]);
-  assert.ok(S.CONTRACT_STEPS.every(s => s.why && md.includes(s.why) && S.TIERS[s.tier].pay === s.pay && ['scan', 'fetch', 'hold', 'leave', 'escort'].includes(s.goal)), 'every step has an honest reason from LORE.md and a tier');
+  assert.ok(S.CONTRACT_STEPS.every(s => s.why && md.includes(s.why) && S.TIERS[s.tier].pay === s.pay && ['scan', 'fetch', 'hold', 'leave', 'escort', 'wreck', 'marked'].includes(s.goal)), 'every step has an honest reason from LORE.md and a tier');
   assert.ok(lines.every(l => md.includes(l) && glyphOk(l)) && md.includes(L.HAULER_DOWN) && L.CONTRACTS.filter(c => c.shared).every(c => md.includes(c.shared.done)), 'every contract line is in LORE.md word for word and fits the HUD font');
   assert.ok(new Set(S.JOB_IDS).size === S.JOB_IDS.length, 'contract steps and bounties never share an id');
   assert.ok(S.CONTRACT_STEPS.filter(s => s.cargo).every(s => S.CARGO[s.cargo]), 'every cargo has a name and a size');

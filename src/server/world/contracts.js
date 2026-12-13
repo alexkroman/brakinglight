@@ -8,6 +8,10 @@
 //   the wards: a pump house, motor shed or relay room a rig on a GUARD step has set running; loud, and the Seal sends
 //     packs at it as at the hauler, and it can be wrecked
 //   the shared totals (PURIFIER 4, DECK FOUR'S FANS): every load anyone gets out counts
+//   the Seal's depots (SABOTAGE): cages of spares with a body and health; shot at, they're heard and the Seal sends
+//     packs; wrecked, they spill their spares, pay every rig on a wreck step that hit them, and are restocked later
+//   the live tag (MARKED): one Seal transponder lit in the city at a time; its carrier shows on every map, is heard,
+//     and is hunted by packs; a rig on a marked step counts the seconds it keeps it unbroken
 // and, for every rig in the field on a contract, how far along its step is (p.cprog, p.cmet, p.cheld, p.cargo).
 // A step's place (at) is one thing (the Exit Four rig, the Warden, the hauler, the old frame, the crate, the vault),
 // a kind of place there are several of (relay, pumps, sheds: the nearest one counts), or a kind of thing that moves
@@ -15,6 +19,7 @@
 import * as S from '../../shared/sim.js';
 import { REMNANTS } from '../../shared/lore.js';
 
+const DT_S = 1 / 30;   // (one world step)
 export const CT = {
   SCAN_R: 320,          // how near a scan has to be (in sight, too)
   NEAR: 60,             // how near a fetch, hold or leave has to stand
@@ -28,7 +33,14 @@ export const CT = {
   GHOST: { speed: 60, wait: [2, 6] },   // the Exit Four rig: its pace, and how long it stands between walks
   HAULER: { speed: 62, hp: 900, gap: [150, 240], first: [20, 60], near: 450, spill: 300, r: 18, loud: 2,
     wave: [3, 14], pack: [2, 3], hurry: [8, 20], sealHit: 3 },   // the Seal's first pack once a guard shows, then one every 14 s; a guard taken on calls the next run this soon
-  SPOTS: { relay: 3, pumps: 3, sheds: 3, respawn: 40, remnants: 6 },
+  SPOTS: { relay: 3, pumps: 3, sheds: 3, depots: 3, respawn: 40, remnants: 6 },
+  // a Seal depot: its health, body, how often a hit is heard, its packs (the first at the first hit, then one every
+  // wave[1] s while it's under fire), what it spills, and how long till the recovery drones restock a wrecked one
+  DEPOT: { hp: 1800, r: 18, loud: 1, wave: [0, 12], pack: [2, 3], spill: 150, back: 75 },
+  // the live tag: when the first is lit, how long till the next once one has left the city (or burnt out lying
+  // loose), how often its carrier is heard, and the packs the Seal sends at its carrier (the first wave[0] s after
+  // it's taken up, then one every wave[1] s)
+  TAG: { first: [10, 25], back: 30, life: 60, loud: 2, wave: [8, 14], pack: [1, 2] },
   TARGET_R: { sentry: Infinity, rig: 1500 },   // how near a RECORD step's sentry (or rig) has to be for the phone to point at it (a sentry: anywhere; a rig: near, so it can't be tracked across the city)
   UNHURT: 0.08,         // a scan that must go unhurt starts over if a hit landed this recently
   BOT_GIVE_UP: 120,     // a bot that hasn't got anywhere with its step's errand in this long gives it up and loots instead
@@ -41,9 +53,9 @@ export function makeContracts(ctx) {
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const pct = (v, of) => Math.min(100, Math.round(100 * v / of));   // a step's progress, as the phones show it
   let spots = null, ghost = null, hauler = null;
-  const PLACE = { relay: 'A RELAY ROOM', pumps: 'A PUMP HOUSE', sheds: 'A MOTOR SHED', wreck: 'THE OLD FRAME', crate: 'THE CRATE' };
+  const PLACE = { relay: 'A RELAY ROOM', pumps: 'A PUMP HOUSE', sheds: 'A MOTOR SHED', wreck: 'THE OLD FRAME', crate: 'THE CRATE', depot: 'A SEAL DEPOT' };
   const WARD_NAME = { relay: 'THE RELAY ROOM', pumps: 'THE PUMP HOUSE', sheds: 'THE MOTOR SHED' };
-  const listOf = at => (!spots ? [] : at === 'wreck' ? [spots.wreck] : at === 'crate' ? [spots.crate] : spots[at] || []);
+  const listOf = at => (!spots ? [] : at === 'wreck' ? [spots.wreck] : at === 'crate' ? [spots.crate] : at === 'depot' ? spots.depots.filter(d => d.on) : spots[at] || []);
   const nearest = (p, ls) => ls.reduce((a, b) => (!a || dist(p, b) < dist(p, a) ? b : a), null);
   const shared = { pump: 0, fans: 0, pumpRuns: 0, fansRuns: 0 };
   const needOf = id => (S.contractById(id)?.shared?.need) || 8;
@@ -89,6 +101,9 @@ export function makeContracts(ctx) {
     if (vault) taken.push(vault);
     // the crate at the lift door: deep in the city, like the rest
     const crate = scatter(1, taken, anywhere)[0] || ctx.freeSpot(0, 0, 30);
+    taken.push(crate);
+    // the Seal's depots: in the open, scattered like the rest
+    const depots = scatter(CT.SPOTS.depots, taken, anywhere);
     spots = {
       relay: relay.map((s, i) => ({ ...s, id: i, by: null })),
       wreck: { ...wreck, cords: 0 },
@@ -96,11 +111,14 @@ export function makeContracts(ctx) {
       pumps: pumps.map((s, i) => ({ ...s, id: i, cargo: 'impeller', t: -99, by: null })),
       sheds: sheds.map((s, i) => ({ ...s, id: i, cargo: 'motor', t: -99, by: null })),
       vault,
+      depots: depots.map((s, i) => makeDepot(s, i)),
+      tag: { nextT: ctx.time() + rand(...CT.TAG.first), lit: false, n: 0 },
     };
     const g = ctx.freeSpot(rand(-half * 0.5, half * 0.5), rand(half * 0.3, half * 0.7), 20);
     ghost = { x: g.x, y: g.y, path: [], waitT: 0, aim: 0 };
     hauler = { cfg: CT.HAULER, on: false, nextT: ctx.time() + rand(...CT.HAULER.first), runs: 0 };
     planRun();
+    for (const d of spots.depots) { d.col = ctx.addDrone(d); if (d.col) d.col.r = d.cfg.r; }   // (a body: shots and rigs stop on it)
     spots.remnants = remnantSpots();
   }
   // what the city kept (LORE.md: What the city kept): a few of them stand in each sector, each in a district of its
@@ -265,7 +283,7 @@ export function makeContracts(ctx) {
   }
 
   // ---------- each rig's step ----------
-  const stepOf = p => (p.job && p.job.contract ? p.job : null);
+  const stepOf = p => (S.placeJob(p.job) ? p.job : null);
   // launching on a contract step: nothing done yet; a leave step goes in carrying what it leaves
   function launch(p) {
     p.cmet = false; p.cprog = 0; p.cheld = new Set(); p.cp = 0; p.cn = 0; p.crateT = 0; p.cargo = [];
@@ -282,7 +300,7 @@ export function makeContracts(ctx) {
     ctx.bountyCheck(p, 'contract');
   }
   // is this contract cargo item one p is after (and has room for)?
-  const wants = (p, v) => { const j = stepOf(p); return !!(j && j.goal === 'fetch' && j.cargo === v && !p.cargo.includes(v)); };
+  const wants = (p, v) => { const j = stepOf(p); return !!(j && !p.cargo.includes(v) && ((j.goal === 'fetch' && j.cargo === v) || (j.goal === 'marked' && v === 'tag'))); };
   const roomFor = (p, v) => ctx.bagFree(p) >= ((S.CARGO[v] || {}).slots || 1);
   function take(p, v) {
     p.cargo.push(v);
@@ -327,6 +345,13 @@ export function makeContracts(ctx) {
         if (roomFor(p, j.cargo)) { take(p, j.cargo); p.cprog = 0; p.cp = 0; }
         else if (ctx.time() - (p.fullT || -9) > 2) { p.fullT = ctx.time(); ctx.event(['p', p.id, 'BAG FULL: MAKE ROOM FOR THE RECORDER', '#ff9f1c']); }
       }
+    } else if (j.goal === 'wreck' && !p.cmet) {   // the depot nearest, how far it's down (the ring on the phone)
+      const d = nearest(p, liveDepots());
+      p.cp = d && dist(p, d) < 600 && d.hitBy.has(p) ? pct(d.hpMax - d.hp, d.hpMax) : 0;
+    } else if (j.goal === 'marked' && !p.cmet) {   // seconds with the tag, unbroken: dropped, it starts over
+      if (carrying(p, 'tag')) p.cprog += dt; else p.cprog = 0;
+      p.cp = pct(p.cprog, j.n);
+      if (p.cprog >= j.n) met(p);
     } else if (j.goal === 'hold' && !p.cmet) {   // t seconds at each of n places of its kind: everyone sees where, and the Seal hears
       // (step in near it to start; once started it counts while you dodge round it, and stepping off drains it slowly)
       const need = j.t || CT.HOLD, now = ctx.time(), loud = CT.HOLD_RAID[j.at];
@@ -383,11 +408,87 @@ export function makeContracts(ctx) {
     }
   }
 
+  // ---------- the Seal's depots (SABOTAGE) ----------
+  function makeDepot(s, i) {
+    return { depot: true, cfg: CT.DEPOT, id: i, x: s.x, y: s.y, name: 'THE SEAL DEPOT', hp: CT.DEPOT.hp, hpMax: CT.DEPOT.hp, on: true, state: 'in',
+      ar: 0, aim: 0, hitT: -9, waveT: 0, noiseT: 0, backT: 0, hitBy: new Set(), col: null };
+  }
+  const liveDepots = () => (spots ? spots.depots.filter(d => d.on) : []);
+  // a hit on a depot: d damage from src. The Seal doesn't fire on its own stores. Returns the damage done
+  function hurtDepot(h, d, src) {
+    if (!h.on || !src || src.sentry) return 0;
+    const t = ctx.time();
+    h.hp -= d; h.hitT = t;
+    const j = stepOf(src);
+    if (j && j.goal === 'wreck' && !src.cmet) h.hitBy.add(src);
+    if (t >= h.noiseT) { h.noiseT = t + CT.DEPOT.loud; ctx.noise(h, src); }
+    if (t >= h.waveT) {   // under fire: the Seal sends a pack to save it (the first at once, then one every wave[1] s)
+      h.waveT = t + CT.DEPOT.wave[1];
+      if (ctx.ambush(h, Math.round(rand(...CT.DEPOT.pack)), true)) ctx.say('THE SEAL IS COMING TO SAVE ITS DEPOT', h);
+    }
+    if (h.hp <= 0) wreckDepot(h, src);
+    return d;
+  }
+  function wreckDepot(h, src) {
+    Object.assign(h, { on: false, state: 'down', hp: 0, backT: ctx.time() + CT.DEPOT.back });
+    if (h.col) { ctx.removeDrone(h.col); h.col = null; }
+    ctx.addItem(h.x, h.y, 's', CT.DEPOT.spill, 'rig');
+    ctx.say(`${src ? src.name : 'SOMEONE'} WRECKED A SEAL DEPOT`, h);
+    for (const p of h.hitBy) {   // every rig on a wreck step that put a shot in it
+      const j = stepOf(p);
+      if (!j || j.goal !== 'wreck' || p.cmet || p.state !== 'in') continue;
+      p.cn = (p.cn || 0) + 1;
+      ctx.event(['p', p.id, `${j.name} ${p.cn}/${j.n || 1}`, '#ffd23f']);
+      if (p.cn >= (j.n || 1)) met(p);
+    }
+    h.hitBy.clear();
+  }
+  function runDepots() {
+    const t = ctx.time();
+    for (const h of spots.depots) {
+      if (h.on) { if (t - h.hitT > 20 && h.hp < h.hpMax) h.hp = Math.min(h.hpMax, h.hp + 20 * DT_S); continue; }   // (left alone a while, the Seal patches it up)
+      if (t < h.backT) continue;
+      Object.assign(h, { on: true, state: 'in', hp: h.hpMax, waveT: 0 });
+      h.col = ctx.addDrone(h); if (h.col) h.col.r = h.cfg.r;
+      ctx.say('THE RECOVERY DRONES RESTOCKED A SEAL DEPOT', h);
+    }
+  }
+
+  // ---------- the live tag (MARKED) ----------
+  const tagCarrier = () => ctx.field().find(p => p.state === 'in' && carrying(p, 'tag')) || null;
+  const tagLying = () => ctx.items().find(it => it.k === 'q' && it.v === 'tag' && !it._gone) || null;
+  // once a second: light one when it's time; note when the last one has gone (got out, or burnt out lying loose)
+  function stockTag() {
+    const g = spots.tag, t = ctx.time();
+    if (cargoOut('tag')) return;
+    if (g.lit) { g.lit = false; g.nextT = t + CT.TAG.back; return; }
+    if (t < g.nextT || ctx.closing()) return;
+    const at = scatter(1, [...ctx.field().filter(p => p.state === 'in'), ...spots.depots], anywhere, 12)[0];
+    if (!at) return;
+    const it = ctx.addItem(at.x, at.y, 'q', 'tag');
+    if (it) { it.keep = true; it.tagT = t; }
+    g.lit = true; g.n++;
+    ctx.say('A LIVE SEAL TAG IS BURNING IN THE CITY', at);
+  }
+  // every step: whoever carries it is heard, and hunted; one lying loose too long burns out
+  function runTag() {
+    const t = ctx.time(), c = tagCarrier(), g = spots.tag;
+    const lying = tagLying();
+    if (lying && t - (lying.tagT ?? t) > CT.TAG.life) { lying.keep = false; lying.born = -1e9; }   // (expired at the next sweep)
+    if (!c) { g.by = null; return; }
+    if (g.by !== c) { g.by = c; g.waveT = t + CT.TAG.wave[0]; ctx.say(`${c.name} HAS THE LIVE TAG`, c); }
+    if (t >= (g.noiseT || 0)) { g.noiseT = t + CT.TAG.loud; ctx.noise(c, c); }
+    if (t >= g.waveT) {
+      g.waveT = t + CT.TAG.wave[1];
+      if (ctx.ambush(c, Math.round(rand(...CT.TAG.pack)), true)) ctx.event(['w', c.id, 'THE SEAL HEARS THE TAG: A PACK IS COMING']);
+    }
+  }
+
   // ---------- the world's hooks ----------
   function update(dt) {
     if (!spots) return;
-    walkGhost(dt); driveHauler(dt); runWards();
-    if (Math.floor(ctx.time()) !== Math.floor(ctx.time() - dt)) stock();
+    walkGhost(dt); driveHauler(dt); runWards(); runDepots(); runTag();
+    if (Math.floor(ctx.time()) !== Math.floor(ctx.time() - dt)) { stock(); stockTag(); }
     for (const r of [...spots.relay, ...spots.pumps, ...spots.sheds]) if (r.by && (r.by.state !== 'in' || ctx.time() - r.byT > 0.25)) r.by = null;
     for (const p of ctx.field()) {
       if (!p.cargo) launch(p);
@@ -406,12 +507,16 @@ export function makeContracts(ctx) {
   }
   // the rig went down: its contract cargo falls with the rest of its load (what it carried in, too)
   function dropped(p) {
-    for (const v of p.cargo || []) ctx.addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'q', v);
+    for (const v of p.cargo || []) {
+      const it = ctx.addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'q', v);
+      if (it && v === 'tag') { it.keep = true; it.tagT = ctx.time(); p.cprog = 0; p.cp = 0; ctx.say(`THE LIVE TAG FELL WITH ${p.name}`, p); }
+    }
     p.cargo = [];
   }
   // the rig got out: a fetch is done if it carried the cargo out; a shared load counts toward the total (only one
   // carried for the shared contract: an impeller for Nell's birth room or a motor for Yeth's bench is spoken for)
   function out(p) {
+    if (carrying(p, 'tag')) ctx.say(`${p.name} GOT OUT WITH THE LIVE TAG`);
     for (const v of p.cargo || []) {
       const id = v === 'impeller' ? 'pump' : v === 'motor' ? 'fans' : null;
       if (!id || (p.job && p.job.contract && p.job.contract !== id)) continue;
@@ -435,22 +540,30 @@ export function makeContracts(ctx) {
     for (const s of spots.sheds) out.push({ k: S.STEP_MARK.sheds, x: s.x, y: s.y, n: 'MOTOR SHED', v: s.id, on: !!s.by });
     for (const w of wards()) out.push({ k: 'ward', x: w.x, y: w.y, n: w.name, v: Math.max(1, Math.round(100 * w.hp / w.hpMax)), on: t - w.hitT < 2 });
     for (const r of spots.remnants || []) out.push({ k: 'remnant', x: r.x, y: r.y, n: r.id, v: r.i, on: false });
+    for (const d of spots.depots) out.push({ k: 'depot', x: d.x, y: d.y, n: 'SEAL DEPOT', v: d.on ? Math.max(1, Math.round(100 * d.hp / d.hpMax)) : 0, on: d.on && t - d.hitT < 2 });
+    const lt = tagLying(); if (lt) out.push({ k: 'tag', x: lt.x, y: lt.y, n: 'LIVE TAG', v: 0, on: true });
     if (spots.vault) out.push({ k: 'vault', x: spots.vault.x, y: spots.vault.y, n: 'CARROW SAVINGS', v: 0, on: !!spots.vault.open });
     for (const p of ctx.field()) for (const v of p.cargo || []) if (!(S.CARGO[v] || {}).quiet) out.push({ k: 'cargo', x: p.x, y: p.y, n: (S.CARGO[v] || {}).name || v, v: p.id, on: true });
     return out;
   }
   return {
-    place, update, opened, dropped, out, marks, wants, roomFor, take, launch, hurtHauler, carrying, wards,
+    place, update, opened, dropped, out, marks, wants, roomFor, take, launch, hurtHauler, hurtDepot, carrying, wards, tagCarrier,
     // the things with a body in the physics world (rebuilt with the walls)
-    bodies: () => [...(hauler && hauler.on ? [hauler] : []), ...wards()],
+    bodies: () => [...(hauler && hauler.on ? [hauler] : []), ...wards(), ...liveDepots()],
+    get depots() { return spots ? spots.depots : []; }, get tag() { return spots ? spots.tag : null; },
     // no hauler on the road (the tests' bare arenas: a truck driving through a duel isn't what they measure)
-    quiet() { if (hauler) { if (hauler.on) stopHauler(); hauler.nextT = Infinity; hauler.quiet = true; } },
+    // (nor a live tag lit: the arenas' items are what they set)
+    quiet() {
+      if (hauler) { if (hauler.on) stopHauler(); hauler.nextT = Infinity; hauler.quiet = true; }
+      if (spots) { spots.tag.nextT = Infinity; spots.tag.lit = false; const lt = tagLying(); if (lt) { lt.keep = false; lt.born = -1e9; } }
+    },
     // seconds till the next hauler sets out (0: one's on the road, or none is coming: the city's closing sends none), and whether it's the water truck
     get haulIn() { return !hauler || hauler.on || !Number.isFinite(hauler.nextT) || ctx.closing() ? 0 : Math.max(1, Math.ceil(hauler.nextT - ctx.time())); },
     get haulWater() { return !!hauler && hauler.runs % 2 === 0; },
     get ghost() { return ghost; }, get hauler() { return hauler; }, get spots() { return spots; }, get shared() { return shared; },
     // a bot's errand for its contract: where to go, and whether to stand there (null: nothing to do for it now)
     botGoal(b) {
+      b.cShoot = null;
       const j = stepOf(b); if (!j || b.cmet || !spots) return null;
       // (the clock starts over with any headway: counting at a place, a place held, the cargo picked up)
       const head = `${b.cn}|${b.cargo.length}`;
@@ -474,6 +587,21 @@ export function makeContracts(ctx) {
         if (j.at === 'vault' && spots.vault) return spots.vault.open ? { x: spots.vault.x, y: spots.vault.y, stand: dist(b, spots.vault) < CT.NEAR }   // (cracked already: what it's after turns up there)
           : { x: spots.vault.x, y: spots.vault.y, stand: dist(b, spots.vault) < 18, crate: spots.vault };
         return null;
+      }
+      if (j.goal === 'wreck') {   // the nearest depot: into range with a clear line, then stand and shoot it (botFire)
+        const d = nearest(b, liveDepots()); if (!d) return null;
+        const r = Math.max(90, Math.min(260, ctx.rangeOf(b) * 0.8)), dd = dist(b, d), seen = !ctx.blocked(b, d);
+        if (dd < r + 60 && seen) b.cShoot = d;
+        return { x: d.x, y: d.y, stand: dd < r && seen };
+      }
+      if (j.goal === 'tagkill') {   // after whoever has the live tag (every map shows them), else where it lies
+        const c = tagCarrier();
+        if (c && c !== b) return { x: c.x, y: c.y, stand: false };
+        const lt = tagLying(); return lt ? { x: lt.x, y: lt.y, stand: false } : null;
+      }
+      if (j.goal === 'marked') {   // to the tag where it lies; once it's carried (by anyone), nothing to walk to
+        if (carrying(b, 'tag')) return null;
+        const lt = tagLying(); return lt ? { x: lt.x, y: lt.y, stand: false } : null;
       }
       if (j.goal === 'hold') { const r = nearest(b, listOf(j.at).filter(s => !b.cheld.has(s))); return r ? { x: r.x, y: r.y, stand: dist(b, r) < CT.NEAR * 0.5 } : null; }
       if (j.goal === 'leave') {   // (a clean step can't be done once it has downed a rig: it gives up)
