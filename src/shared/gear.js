@@ -23,11 +23,11 @@ export { BOUNTIES, BUYERS, CONTRACTS, CARGO };
 // average place within about 4-5 of 8, the rail slow so it can still down a rig in two)
 export const GEAR = {
   pistol:  { slot: 'weapon', name: 'ARM PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 245, dmg: 9, rate: 2.33, spread: 0.05, speed: 1800, kick: 0.85, score: 1, fence: 0 },
-  rifle:   { slot: 'weapon', name: 'PULSE RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 6.25, rate: 5, spread: 0.05, speed: 1800, kick: 0.8, score: 3, fence: 65 },
+  rifle:   { slot: 'weapon', name: 'PULSE RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 5.9, rate: 5, spread: 0.05, speed: 1800, kick: 0.8, score: 3, fence: 65 },
   scatter: { slot: 'weapon', name: 'SCATTER CANNON', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 8.5, rate: 1.3, spread: 0.16, speed: 820, pellets: 6, hold: 0.45, kick: 0.7, score: 3, fence: 65 },
   // guns with a trick of their own: bounce (off walls, this many times), blast (a radius that hurts everyone in it
   // who isn't behind a wall, the shooter spared), pierce (on through the first rig it hits)
-  smg:     { slot: 'weapon', name: 'RIVET SMG', desc: 'SPRAYS FAST, LOOSE AIM', color: '#e8d05a', range: 215, dmg: 5.25, rate: 10, spread: 0.09, speed: 850, kick: 0.9, hold: 0.55, score: 3, fence: 55 },
+  smg:     { slot: 'weapon', name: 'RIVET SMG', desc: 'SPRAYS FAST, LOOSE AIM', color: '#e8d05a', range: 215, dmg: 5.5, rate: 10, spread: 0.065, speed: 980, kick: 0.9, hold: 0.55, score: 3, fence: 55 },
   bouncer: { slot: 'weapon', name: 'RICOCHET GUN', desc: 'SHOTS BOUNCE OFF WALLS', color: '#5ad8a0', range: 360, dmg: 13, rate: 3, spread: 0.04, speed: 820, bounce: 2, kick: 0.85, hold: 0.6, score: 3, fence: 60 },
   frag:    { slot: 'weapon', name: 'FRAG TUBE', desc: 'HEAVY SHELLS THAT BLAST AN AREA', color: '#ff5a3a', range: 320, dmg: 22.25, rate: 1.25, spread: 0.03, speed: 720, blast: 88, kick: 0.65, move: -0.05, hold: 0.75, score: 3, fence: 70 },
   nailer:  { slot: 'weapon', name: 'NAIL DRIVER', desc: 'PUNCHES THROUGH RIGS', color: '#b0b8c8', range: 340, dmg: 17, rate: 1.72, spread: 0.02, speed: 1100, pierce: 1, kick: 0.75, hold: 0.7, score: 3, fence: 65 },
@@ -42,9 +42,9 @@ export const GEAR = {
   // Visitor make (see LORE.md): the Ember was a colony ship and carried no weapons, so its rigs fight with what it
   // did carry, rebuilt in haste: hull-repair and cutting tools, seed stock and the planters for it.
   thorn:   { slot: 'weapon', make: 'visitor', like: 'pistol', name: 'THORN SPITTER', desc: 'SIDEARM, HEALS A LITTLE ON A HIT', color: '#a8d08a', range: 245, dmg: 8.9, rate: 2.33, spread: 0.05, speed: 1800, drain: 0.15, kick: 0.85, score: 1, fence: 0 },
-  chorus:  { slot: 'weapon', make: 'visitor', like: 'rifle', name: 'HULL STITCHER', desc: 'RAPID RIVETS THAT TEAR ARMOR', color: '#7ff0c8', range: 300, dmg: 6, rate: 5, spread: 0.05, speed: 1800, shred: 1.75, kick: 0.8, score: 3, fence: 65 },
+  chorus:  { slot: 'weapon', make: 'visitor', like: 'rifle', name: 'HULL STITCHER', desc: 'RAPID RIVETS THAT TEAR ARMOR', color: '#7ff0c8', range: 300, dmg: 5.65, rate: 5, spread: 0.05, speed: 1800, shred: 1.5, kick: 0.8, score: 3, fence: 65 },
   bloom:   { slot: 'weapon', make: 'visitor', like: 'scatter', name: 'SEED BLOOM', desc: 'CLOSE BURST, SEEDS SKIP OFF WALLS', color: '#ffb86a', range: 190, dmg: 8.5, rate: 1.3, spread: 0.16, speed: 820, pellets: 6, bounce: 1, hold: 0.45, kick: 0.7, score: 3, fence: 65 },
-  swarm:   { slot: 'weapon', make: 'visitor', like: 'smg', name: 'NEEDLE SWARM', desc: 'SPRAYS NEEDLES THROUGH RIGS', color: '#f0e08a', range: 215, dmg: 5.45, rate: 10, spread: 0.1, speed: 850, pierce: 1, kick: 0.9, hold: 0.55, score: 3, fence: 55 },
+  swarm:   { slot: 'weapon', make: 'visitor', like: 'smg', name: 'NEEDLE SWARM', desc: 'SPRAYS NEEDLES THROUGH RIGS', color: '#f0e08a', range: 215, dmg: 5.7, rate: 10, spread: 0.075, speed: 980, pierce: 1, kick: 0.9, hold: 0.55, score: 3, fence: 55 },
   echo:    { slot: 'weapon', make: 'visitor', like: 'bouncer', name: 'GRAFT SLING', desc: 'BOUNCES ONCE, HEALS ON A HIT', color: '#8ad8ff', range: 360, dmg: 12.7, rate: 3, spread: 0.04, speed: 820, bounce: 1, drain: 0.2, kick: 0.85, hold: 0.6, score: 3, fence: 60 },
   pod:     { slot: 'weapon', make: 'visitor', like: 'frag', name: 'SEED POD', desc: 'HEAVY POD, WIDE BLAST', color: '#ff8a6a', range: 320, dmg: 22.1, rate: 1.25, spread: 0.03, speed: 720, blast: 100, kick: 0.65, move: -0.05, hold: 0.75, score: 3, fence: 70 },
   spear:   { slot: 'weapon', make: 'visitor', like: 'nailer', name: 'LIGHT SPEAR', desc: 'FAST BOLT THAT TEARS ARMOR', color: '#e0c8ff', range: 340, dmg: 17, rate: 1.72, spread: 0.02, speed: 1100, shred: 2, kick: 0.75, hold: 0.7, score: 3, fence: 65 },
