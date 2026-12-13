@@ -17,6 +17,7 @@ import { plan, roles, goalOf } from './squad.js';
 import { makeDirector } from './director.js';
 import { makeNavAreas, filterFor } from './navareas.js';
 import { makeContracts } from './contracts.js';
+import { Rig, Sentry } from './units.js';
 
 const { TICK, STEP: DT, EXTRACT, PAD_R, POCKET, SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS, PERKS, seeded, clamp } = S;
 const {
@@ -267,11 +268,9 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // join: the person's opening messages ([type, data] pairs, already checked)
   function addPlayer(name, bot, join = []) {
     const id = ids.take(); if (!id) return null;
-    const p = { id, name, bot, color: pick(COLORS), kills: 0,
-      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER, mods: [] }, modPick: null, build: bot ? pick(PAID) : 'scavenger', side: bot && random() < 0.5 ? 'visitor' : 'human', state: 'spec', endT: -1e9, aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9, hitT: -9,
-      relics: [], mats: [], salvage: 0 };
-    if (bot && LORE_SIDES[name]) p.side = LORE_SIDES[name];   // Kade and Juno fly as humans, Ixil, Thessa and Hesh as Visitors
-    if (bot) Object.assign(p, { strafe: 1, think: 0, backAt: time + rand(0, 3), head: true, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])), modLikes: Object.fromEntries(S.MOD_IDS.map(k => [k, rand(0, 1.0)])) });
+    const color = pick(COLORS), build = bot ? pick(PAID) : 'scavenger', side = bot && random() < 0.5 ? 'visitor' : 'human';   // (drawn in this order: a seed replays)
+    const brain = bot ? { backAt: time + rand(0, 3), likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])), modLikes: Object.fromEntries(S.MOD_IDS.map(k => [k, rand(0, 1.0)])) } : null;
+    const p = new Rig(id, name, bot, color, { ...STARTER, mods: [] }, build, (bot && LORE_SIDES[name]) || side, brain);   // (Kade and Juno fly as humans, Ixil, Thessa and Hesh as Visitors)
     players[p.id] = p;
     for (const [type, d] of join) input(p, type, d);
     return p;
@@ -797,9 +796,8 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const cfg = elite ? WARDEN : KINDS[kind], lim = half * 0.8;
     const at = atSpot || (post ? roomAt(post, elite) : freeSpot(rand(-lim, lim), rand(-lim, lim), 20));
     const name = elite ? S.WARDEN_NAMES[(seed + wardens) % S.WARDEN_NAMES.length] : 'A SENTRY';
-    const t = { id, sentry: true, elite, kind: elite ? 'watcher' : kind, flank: random() < 0.5 ? 1 : -1, chargeT: 0, lobT: 0, rallyT: -9, bot: true, name, state: 'in', x: at.x, y: at.y, lx: at.x, ly: at.y, home: { x: at.x, y: at.y }, post,
-      hp: cfg.hp, hpMax: cfg.hp, ar: 0, kit: { weapon: '', armor: '', gadget: '' }, W: cfg.W, aim: random() * 6.28, cool: 0, acq: 0, tgt: null, alert: null, goal: null, goalT: 0,
-      path: null, think: 0, strafe: 1, hurtT: -9, hitT: -9, lastHurtBy: null, kills: 0, bounty: 0, dx: 0, dy: 0, deadT: 0, awake: false };
+    const flank = random() < 0.5 ? 1 : -1, aim = random() * 6.28;   // (drawn in this order: a seed replays)
+    const t = new Sentry(id, elite, elite ? 'watcher' : kind, name, at, post, cfg, flank, aim);
     if (phys) t.col = S.addDrone(phys, t.x, t.y, t);
     return t;
   }
