@@ -230,12 +230,9 @@ async function phone(browser, n, results, server) {
     await sleep(2500);   // (RELAUNCH: a phone can go again a couple of seconds after its last run ended)
     if (run === 0) await shot('launch-screen');
     const want = S.BUILDS[S.buildFor(buildOf(n, run), sideOf(n))];
-    await press('#builds .loadout-bar'); await sleep(150);
-    const picked = await p.evaluate(name => {
-      const b = [...document.querySelectorAll('#builds .lo-drawer button')].find(x => !x.classList.contains('side') && !x.classList.contains('mslot') && x.querySelector('b') && x.querySelector('b').textContent.replace(x.querySelector('b i')?.textContent || '', '').trim() === name);
-      if (!b) return false; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); return true;
-    }, want.name);
-    await sleep(150); await press('#builds .loadout-bar'); await sleep(150);
+    // (the rig is picked in the Workshop, which a first launch doesn't have yet: the page's own pick, as the Workshop's button does)
+    const picked = await p.evaluate(id => { window.brakinglight.pickBuild(id); return window.brakinglight.build === id; }, S.buildFor(buildOf(n, run), sideOf(n)));
+    await sleep(150);
     await press('#builds button.mission'); await sleep(150);   // (the bounties fold into one line until opened)
     const jobs = await p.$$eval('#builds .jobs button.job', bs => bs.map(b => b.querySelector('b').textContent));
     const jobIx = (k0(n) + run) % Math.max(1, jobs.length);
@@ -254,7 +251,7 @@ async function phone(browser, n, results, server) {
     const start = r, t0 = Date.now(), shots = {};
     const bad = new Set();   // goals given up on this run
     let goal = null, goalT = 0, pathTo = null, path_ = null, pathT = 0, trail = [], detour = 0, side = 1, waitT = 0, padSeen = false, tookLog = [];
-    if (VERBOSE) console.log(`  p${n} run ${run + 1} launched ${r.build} (${label}) at ${r.x | 0},${r.y | 0}${picked ? '' : ' (rig not found in the drawer)'}`);
+    if (VERBOSE) console.log(`  p${n} run ${run + 1} launched ${r.build} (${label}) at ${r.x | 0},${r.y | 0}${picked ? '' : ' (rig not open)'}`);
     // ---- the field ----
     while (r.s === 'in' && Date.now() - t0 < (RUNTIME + 180) * 1000) {
       const el = (Date.now() - t0) / 1000;
@@ -316,8 +313,8 @@ async function phone(browser, n, results, server) {
     const timedOut = r.s === 'in';
     await sleep(1500);   // (the stash and the end-of-run summary land a moment after)
     // the phone keeps what a run paid in memory and writes it out at the next change on the launch screen (or when the
-    // page is put away), so tap the rig that's already picked, the way a person looking over their rigs would
-    await press('#builds .loadout-bar'); await sleep(150); await press('#builds .lo-drawer button.on:not(.side)'); await sleep(150); await press('#builds .loadout-bar'); await sleep(150);
+    // page is put away), so pick the rig that's already picked, as the Workshop's button would
+    await p.evaluate(() => window.brakinglight.pickBuild(window.brakinglight.build)); await sleep(150);
     const end = await read();
     await shot(`run${run + 1}-end`);
     const last = end.last;

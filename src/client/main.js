@@ -447,7 +447,13 @@ function nearestPad(st, self) {
 
 // the starter builds, side, and bounties: configured calmly on the Join screen, with the mission (always auto-picked) + quick-swap drawer on the launch screen
 let build = 'scavenger'; try { if (S.BUILDS[localStorage.rbuild]) build = localStorage.rbuild; } catch {}
-const buildBar = document.getElementById('builds'), brandEl = document.getElementById('brand');
+const buildBar = document.getElementById('builds'), brandEl = document.getElementById('brand'), frontEl = document.getElementById('front');
+// the row over the picture (your callsign, who you're watching, hide): shown with the launch panel, sat on its top
+function placeFront() {
+  const on = buildBar.style.display === 'grid';
+  if ((frontEl.style.display === 'flex') !== on) frontEl.style.display = on ? 'flex' : 'none';
+  if (on) frontEl.style.bottom = `${Math.round(document.documentElement.clientHeight - buildBar.getBoundingClientRect().top + 6)}px`;
+}
 let side = 'human'; try { if (localStorage.rside === 'visitor') side = 'visitor'; } catch {}
 const SIDE_META = [['human', 'NINE', 'HUMAN RIGS'], ['visitor', 'THE CAMP', 'VISITOR RIGS']];
 const sideLabel = id => (id === 'visitor' ? 'THE CAMP' : 'NINE');
@@ -578,7 +584,8 @@ function renderBuilds() {
   const up = S.nextUpgrade(upOpts(), stash, cores), upReady = up && canPay(up);
   const veteran = !firstRun();   // (the Workshop and Archive show once your first run is over)
   const nUps = readyUps().length, nCraft = readyCrafts().length;
-  const wsSub = nUps ? `${nUps} UPGRADE${nUps > 1 ? 'S' : ''} READY ›` : nCraft ? `${nCraft} READY TO CRAFT ›` : locker.length ? `LOCKER ${locker.length}/${S.STASH_MAX} ›` : 'GEAR, CRAFTING, RIG MODS ›';
+  // the Workshop's line: what's ready, else how far off the next upgrade is (the launch screen's one word on upgrades)
+  const wsSub = upReady || nUps ? `${Math.max(1, nUps)} UPGRADE${nUps > 1 ? 'S' : ''} READY` : nCraft ? `${nCraft} TO CRAFT` : up ? `NEXT: ${shortTxt(up)}` : 'GEAR ›';
   // a mission's job, its type as a coloured chip ahead of the rest ("HUNT" · "DOWN A SENTRY")
   const jobLine = j => { const v = S.MISSION_VERB[j.type], rest = v && j.desc.startsWith(v + ': ') ? j.desc.slice(v.length + 2) : j.desc; return html`<span class="verb v-${j.type}">${v || 'MISSION'}</span>${rest}`; };
   // where to go for a step that isn't in one place (the hauler: it drives in from the city's edge)
@@ -604,11 +611,6 @@ function renderBuilds() {
         ${S.CONTRACT_STEPS.find(x => x.contract === card.choice && x.choice).choice.opts.map(o => html`<button class="opt" @pointerdown=${tap(() => choose(card.choice, o.id))}><b>${o.name}</b><span>${o.desc}</span></button>`)}`
         : html`<button class="ok" @pointerdown=${tap(() => { story = story.slice(1); saveContracts(); renderBuilds(); })}>${story.length > 1 ? 'NEXT ›' : 'OK'}</button>`}
     </div>` : nothing}
-    <div class="front">
-      <button class="who ${prefsOpen ? 'on' : ''}" aria-label="Callsign and settings" @pointerdown=${tap(() => { prefsOpen = !prefsOpen; renderBuilds(); })}><b>${pilotName()}</b><span>${prefsOpen ? '▴' : '⚙'}</span></button>
-      <button class="watch" @pointerdown=${tap(nextWatch)}><b>${watchName() ? `${watchRival ? 'YOUR KILLER:' : 'WATCHING'} ${watchName()}` : 'WATCHING THE CITY'}</b><span>NEXT RIG ›</span></button>
-      <button class="hide" aria-label="Hide the menus and just watch" title="Hide UI (H)" @pointerdown=${tap(() => setUiOff(true))}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8h2V6h2V5h6v1h2v2h2v1h-2v2h-2v1H5v-1H3V9H1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 6.5h3v3h-3z" fill="currentColor"/></svg></button>
-    </div>
     ${prefsOpen ? html`<div class="prefs">
       <div class="nrow">
         <input .value=${pilotName()} maxlength="12" placeholder="Callsign" aria-label="Your callsign" spellcheck="false" autocomplete="off"
@@ -621,56 +623,21 @@ function renderBuilds() {
     </div>` : nothing}
     <div class="mission">
       <div class="lo-info"><b>${jobLine(pickedJob)}</b><span class="mission-sub">${tierTag(pickedJob)}${pickedJob.contract ? html`<i>${pickedJob.cname} · ${pickedJob.giver}</i>` : nothing}</span>${jobWhere(pickedJob) ? html`<span class="mission-where">${jobWhere(pickedJob)}</span>` : nothing}</div>
-      <button class="reroll" aria-label="Another mission" title="Another mission" @pointerdown=${tap(rerollJob)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 1.5h4v4z" fill="currentColor"/></svg></button>
     </div>
-    <button class="loadout-bar" @pointerdown=${tap(() => { drawerOpen = !drawerOpen; renderBuilds(); })}>
-      <div class="lo-info">
-        <b>RIG: ${sideLabel(side)} · ${cur.name} (${curCostTxt})</b>
-        <span>${carry ? 'CARRYING: ' + carryNames() : buildDesc(cur)}</span>
-      </div>
-      <span class="lo-act">${drawerOpen ? 'DONE ▴' : 'CHANGE ▾'}</span>
-    </button>
-    <div class="lo-drawer ${drawerOpen ? 'open' : ''}">
-      ${SIDE_META.map(([id, label, rigs]) => html`
-        <button class="side ${id === 'visitor' ? 'visitor' : ''} ${side === id ? 'on' : ''}" @pointerdown=${tap(() => pickSide(id))}>
-          <b>${label}<i>${rigs}</i></b>
-        </button>
-      `)}
-      ${openBuilds.map(([id, d]) => {
-        const cost = S.buildCost(id, stPts), price = cost ? `${cost} SALVAGE` : 'STARTER';
-        const cls = [!d.cost && 'scav', id === build && 'on', cost > stash && 'poor'].filter(Boolean).join(' ');
-        return html`<button class=${cls} @pointerdown=${tap(() => pickBuild(id))}>
-          <b>${d.name}<i>${price}</i></b><span>${buildDesc(d)}</span>${d.trait ? html`<span class="trait">${d.trait}</span>` : nothing}
-        </button>`;
-      })}
-      <div class="modrow">
-        ${[0, 1].map(i => {
-          const id = modPick[i], m = id && S.MODS[id], kept = id && cm.includes(id);
-          return html`<button class="mslot ${kept ? 'kept' : ''}" @pointerdown=${tap(() => openModBench(i))}>
-            ${m ? html`<b style="color:${m.color}">GUN MOD ${i + 1}: ${m.name}<i>${kept ? 'KEPT' : `${m.cost}S`}</i></b>${m.trait ? S.TRAITS[m.trait].name : m.desc.split(',')[0]}`
-              : html`<b>GUN MOD ${i + 1}<i>EMPTY</i></b>TAP FOR BEA'S BENCH`}
-          </button>`;
-        })}
-      </div>
+    <button class="launch" @pointerdown=${tap(launch)}>${launching ? 'LAUNCHING...' : 'LAUNCH'}<span>${sideLabel(side)} · ${cur.name}${curCost ? ` · ${curCostTxt}` : ''} · ${carry ? 'CARRYING: ' + carryNames() : buildDesc(cur)}</span></button>
+    <div class="trio ${veteran ? '' : 'solo'}">
+      ${veteran ? html`
+        <button class="ws-btn ${upReady || nUps || nCraft ? 'hot' : ''}" @pointerdown=${tap(() => openWorkshop('ready'))}><b>WORKSHOP</b><span>${wsSub}</span></button>
+        <button class="arch-btn" @pointerdown=${tap(openArchive)}><b>ARCHIVE ${archive.length}/${S.RELICS.length}</b><span>${lockedN ? `${lockedN} RIGS LOCKED` : 'DAILY BONUS ›'}</span></button>` : nothing}
+      <button class="crew-btn" @pointerdown=${tap(shareCrew)}><b>CREW</b><span>${Date.now() - crewCopied < 2000 ? 'LINK COPIED' : crewSize() > 1 ? `${crewSize()} ONLINE` : 'INVITE ›'}</span></button>
     </div>
-    <button class="launch" @pointerdown=${tap(launch)}>${launching ? 'LAUNCHING...' : 'LAUNCH'}${curCost ? html`<span>${cur.name} · ${curCostTxt}</span>` : nothing}</button>
-    ${up ? (upReady
-      ? html`<button class="up-btn ready" @pointerdown=${tap(() => buyUpgrade(up))}><b>UPGRADE: ${upName(up)}</b><span>${upWhy(up)} · ${costTxt(up)}</span></button>`
-      : html`<button class="up-btn" @pointerdown=${tap(() => openWorkshop('ready'))}><b>NEXT UPGRADE: ${upName(up)}</b><span>${shortTxt(up)} MORE TO GO ›</span></button>`) : nothing}
-    ${veteran ? html`
-      <button class="ws-btn" @pointerdown=${tap(() => openWorkshop('ready'))}>
-        <b>WORKSHOP</b>
-        <span class="wanted ${nUps || nCraft ? 'hot' : ''}">${wsSub}</span>
-      </button>
-      <button class="arch-btn" @pointerdown=${tap(openArchive)}>
-        <b>ARCHIVE<em> (${archive.length}/${S.RELICS.length})</em></b>
-        <span class="wanted">${lockedN ? `UNLOCK ${lockedN} MORE RIGS ›` : `BONUS: ${S.wantedOn(today())} ›`}</span>
-      </button>` : nothing}
-    <button class="arch-btn crew-btn" @pointerdown=${tap(shareCrew)}>
-      <b>${Date.now() - crewCopied < 2000 ? 'LINK COPIED: SEND IT!' : 'INVITE FRIENDS'}</b>
-      <span class="wanted">${crewSize() > 1 ? `CREW: ${crewSize()} ONLINE` : 'PLAY AS A CREW ›'}</span>
-    </button>
   `, buildBar);
+  render(html`
+      <button class="who ${prefsOpen ? 'on' : ''}" aria-label="Callsign and settings" @pointerdown=${tap(() => { prefsOpen = !prefsOpen; renderBuilds(); })}><b>${pilotName()}</b><span>${prefsOpen ? '▴' : '⚙'}</span></button>
+      <button class="watch" @pointerdown=${tap(nextWatch)}><b>${watchName() ? `${watchRival ? 'YOUR KILLER:' : 'WATCHING'} ${watchName()}` : 'WATCHING THE CITY'}</b><span>NEXT RIG ›</span></button>
+      <button class="hide" aria-label="Hide the menus and just watch" title="Hide UI (H)" @pointerdown=${tap(() => setUiOff(true))}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8h2V6h2V5h6v1h2v2h2v1h-2v2h-2v1H5v-1H3V9H1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 6.5h3v3h-3z" fill="currentColor"/></svg></button>
+  `, frontEl);
+  placeFront();
   renderStash();
 }
 // your callsign: kept on the phone, sent to the room as it changes
@@ -745,8 +712,6 @@ function pickSide(id) {
   pickBuild(S.buildFor(build, id), true);   // each side has its own builds: the twin of your pick
   refreshJob();   // and its own bounties (renders once for both)
 }
-// the retry icon: skip to the next mission type on offer (the next launch after it carries on from there)
-function rerollJob() { setAutoType(S.typeOf(job())); refreshJob(); }
 function setAutoType(t) { autoType = t; store('rautotype', t); }
 function refreshJob() {
   renderBuilds();
@@ -1163,7 +1128,8 @@ class Battle {
     const band = () => {
       this.viewTop = !uiOff && brandEl.style.display === 'flex' ? brandEl.getBoundingClientRect().bottom : 0;
       document.documentElement.style.setProperty('--brand-bot', `${Math.round(this.viewTop)}px`);   // (the launch panel stops under the title and scrolls on a short screen)
-      this.viewBot = !uiOff && buildBar.style.display === 'grid' ? buildBar.getBoundingClientRect().top : screenH();
+      placeFront();
+      this.viewBot = !uiOff && buildBar.style.display === 'grid' ? frontEl.getBoundingClientRect().top : screenH();
     };
     onViewBand = band;
     addEventListener('resize', () => { this.resize(); band(); });
@@ -2370,7 +2336,7 @@ class Battle {
     // loot card, launch panel & lit-html HUD
     updateLoot(self, st, { x: sp.rx, y: sp.ry });
     const waiting = self.s !== 'in';   // the launch screen: pick a mission and a rig, then LAUNCH
-    if ((buildBar.style.display === 'grid') !== waiting) buildBar.style.display = waiting ? 'grid' : 'none';
+    if ((buildBar.style.display === 'grid') !== waiting) { buildBar.style.display = waiting ? 'grid' : 'none'; placeFront(); }
     if (!waiting && uiOff) setUiOff(false);
     if (waiting && `${watchName()}|${crewSize()}` !== this.watchShown) { this.watchShown = `${watchName()}|${crewSize()}`; renderBuilds(); }   // (the name arrives with the rig's state)
     const branded = self.s === 'spec';   // (a run's results take the top of the screen instead)
@@ -2896,7 +2862,20 @@ function openWorkshop(tab = wsTab) {
     `;
   } else if (wsTab === 'loadout') {
     const hasStash = hasStashLoadout(), stashOn = useStash && hasStash;
+    const wsSide = Object.entries(S.BUILDS).filter(([, d]) => d.side === side), stPts = standing[side];
     body = html`
+      <div class="sec">YOUR RIG</div>
+      <div class="row">${SIDE_META.map(([id, label, rigs]) => html`<button class="${side === id ? 'ok' : 'alt'}" @click=${() => { pickSide(id); openWorkshop('loadout'); }}>${label}: ${rigs}</button>`)}</div>
+      ${wsSide.map(([id, d]) => {
+        const open = isOpen(id), cost = S.buildCost(id, stPts), on = id === build;
+        return html`<div class="card${on ? ' on' : ''}">
+          <b>${d.name}<span class="tag">${!open ? 'LOCKED' : cost ? `${cost}S A LAUNCH` : 'STARTER'}</span></b>
+          <i>${buildDesc(d)}${d.trait ? ` · ${d.trait}` : ''}</i>
+          <div class="row">${on ? html`<span style="color:#8ce36a">LAUNCHING WITH THIS RIG</span>`
+            : open ? html`<button class="alt" ?disabled=${cost > stash} @click=${() => { pickBuild(id); openWorkshop('loadout'); }}>${cost > stash ? `NEED ${cost}S` : 'USE THIS RIG'}</button>`
+            : html`<span style="color:#6a6052">A FULL ARCHIVE SET UNLOCKS IT</span>`}</div>
+        </div>`;
+      })}
       <div class="sec">LAUNCH LOADOUT</div>
       <div class="card${stashOn ? ' on' : ''}">
         <b>${stashOn ? 'BRINGING YOUR GEAR' : "USING YOUR RIG'S OWN KIT"}</b>
@@ -3121,6 +3100,6 @@ setInterval(() => {
 }, 1000);
 
 // for tests and the console: the room, which drone is yours, and where you're aiming
-window.brakinglight = { get scene() { return battle; }, get room() { return room; }, get me() { return me; }, get watch() { return watchId; }, next: nextWatch, launch: () => launch(), get aim() { return aimA; }, setAim(a) { mouseAim = false; mousePos.has = false; aimA = a; },   // play tests hold the aim stick this way (the gun fires on a lock, as for anyone)
+window.brakinglight = { pickBuild: id => pickBuild(id), get build() { return build; }, get scene() { return battle; }, get room() { return room; }, get me() { return me; }, get watch() { return watchId; }, next: nextWatch, launch: () => launch(), get aim() { return aimA; }, setAim(a) { mouseAim = false; mousePos.has = false; aimA = a; },   // play tests hold the aim stick this way (the gun fires on a lock, as for anyone)
    get predict() { return predict; }, corrections,
   get sticks() { const at = sticks && sticks.at; return at ? { r: STICK_R, move: { x: at.lx, y: at.y }, aim: { x: at.rx, y: at.y } } : null; } };
