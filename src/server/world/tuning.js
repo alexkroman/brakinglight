@@ -17,7 +17,7 @@ export const T = {
   ITEM_LIFE,            // loot left on the ground is gone after this long (150 s; a person's last wreck is kept till taken)
   WARDEN_BACK: 480,     // the Warden is back this long after going down
   SHIFT: 600,           // the buyers put up new bounties this often
-  PADS: { area: 64e6, warn: 20, open: [100, 170], gap: [4, 12] },   // a lift pad for every area units^2; announced warn s ahead, open a while, then it moves
+  PADS: { area: 64e6, warn: 20, open: [180, 270], gap: [4, 12] },   // a lift pad for every area units^2; announced warn s ahead, open 3-4.5 minutes (long enough to reach one from across a district), then it moves
   SLEEP: 1400,          // a sentry with no rig this close stands still (nobody's there to see it)
   ATTACKERS: 2,         // at most this many bots and sentries go after the same rig at once (one that shoots back always may)
   FEED_R: 2400,         // a kill, a lift or a vault is told to the phones this close to it
