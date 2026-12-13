@@ -189,20 +189,50 @@ export function wallCanvas(w, U, districtOf) {
     for (let i = 0; i < (W * H) / 40; i++) px(ri(1, W - 1), ri(1, H - 1), ['#e8e0f0', '#f0d8a0', '#d86a6a'][ri(0, 3)]);
     for (let i = 0; i < W; i++) if (r() < 0.4) g.clearRect(i, 0, 1, 1);
     px(0, H, '#1c1916', W, F); px(1, H, '#8a8272', W - 2, F - 1); px(1, H, '#a8a090', W - 2, 1);
-  } else {
+  } else {   // a dead car from above: boot, back window, roof, windscreen, bonnet; its near side shows windows and wheels
     const horiz = W > H, L = horiz ? W : H, T = horiz ? H : W, at = (i, j, col, a = 1, b = 1) => (horiz ? px(i, j, col, a, b) : px(j, i, col, b, a));
-    const flip = r() < 0.5, x = i => (flip ? L - 1 - i : i), run = (i, n, j, m, col) => { for (let k = 0; k < n; k++) at(x(i + k), j, col, 1, m); };
-    const [base, light, dark] = [['#9a5a30', '#b06e40', '#6a3a1e'], ['#9a5a30', '#b06e40', '#6a3a1e'], ['#963a2e', '#b04e3e', '#62241c'], ['#b8b4a6', '#d4d0c2', '#7e7a6e'], ['#74787e', '#8e9298', '#4c5056']][Math.floor(r() * 5)];
-    const tl = Math.max(2, Math.round(L * 0.2));
-    for (const i of [Math.round(L * 0.1), L - Math.round(L * 0.1) - tl]) { run(i, tl, 0, 1, '#0c0a08'); run(i, tl, T - 1, 1, '#0c0a08'); }
-    run(0, L, 1, T - 2, base); run(0, L, 1, 1, light); if (T > 5) run(0, L, T - 2, 1, dark);
-    for (let i = 0; i < (W * H) / 30; i++) at(ri(0, L), ri(1, T - 1), r() < 0.6 ? '#5c3018' : dark);
-    const rw = Math.round(L * 0.22), ws = Math.round(L * 0.56), wsw = Math.max(1, Math.round(L * 0.12));
-    run(rw, Math.max(1, Math.round(L * 0.1)), 1, T - 2, '#232a32');
-    run(rw + Math.max(1, Math.round(L * 0.1)), ws - rw - Math.max(1, Math.round(L * 0.1)), 1, T - 2, light);
-    run(ws, wsw, 1, T - 2, '#9cc0d0'); if (T > 4) run(ws, 1, 1, 1, '#e4f2f8');
-    run(L - 1, 1, 1, 1, '#f0e6b0'); run(L - 1, 1, T - 2, 1, '#f0e6b0');
-    px(0, H, '#0c0a08', W, F); px(1, H, '#2a1e16', W - 2, F - 1);
+    const flip = r() < 0.5, x = i => (flip ? L - 1 - i : i), run = (i, n, j, m, col) => { for (let k = 0; k < n; k++) if (i + k > 0 && i + k < L - 1) at(x(i + k), j, col, 1, m); };
+    const kind = r(), taxi = kind < 0.1, police = kind >= 0.1 && kind < 0.16, burnt = kind >= 0.16 && kind < 0.26;
+    let [base, light, dark] = [['#9a5a30', '#b06e40', '#6a3a1e'], ['#963a2e', '#b04e3e', '#62241c'], ['#b8b4a6', '#d4d0c2', '#7e7a6e'], ['#74787e', '#8e9298', '#4c5056'],
+      ['#3e6a6e', '#5a8a8a', '#284648'], ['#c8b88a', '#e0d4aa', '#8a7a58'], ['#3e5434', '#56704a', '#28361f'], ['#3a4a6e', '#52648a', '#262f48']][Math.floor(r() * 8)];
+    if (taxi) [base, light, dark] = ['#d8a828', '#f0c848', '#8a6a18'];
+    if (police) [base, light, dark] = ['#d8d4c8', '#f0ece0', '#8a867a'];
+    if (burnt) [base, light, dark] = ['#3a2a20', '#54382a', '#1a1410'];
+    const glass = burnt ? '#120f0d' : '#3e5666', glassLt = burnt ? '#1e1610' : '#8ab0c4', ink = '#0c0a08';
+    // lengths, back to front: boot, back window, roof, windscreen, then the bonnet takes what's left
+    const boot = Math.max(1, Math.round(L * 0.15)), bw = Math.max(1, Math.round(L * 0.09)), roofL = Math.max(2, Math.round(L * 0.28)), ws = Math.max(1, Math.round(L * 0.12));
+    const iBW = 1 + boot, iRoof = iBW + bw, iWS = iRoof + roofL, iHood = iWS + ws, gj = T > 5 ? 2 : 1, gt = T - 2 * gj;
+    px(0, 0, ink, W, H);
+    run(1, L - 2, 1, T - 2, base); run(1, L - 2, 1, 1, light); if (T > 4) run(1, L - 2, T - 2, 1, dark);
+    if (police) { run(1, boot, 1, T - 2, '#1e2024'); run(iHood + 1, L - iHood - 2, 1, T - 2, '#1e2024'); }
+    run(iBW, bw, gj, gt, glass);
+    run(iRoof, roofL, 1, T - 2, light); run(iRoof, roofL, T - 2, 1, base);
+    run(iWS, ws, gj, gt, glassLt); if (!burnt) at(x(iWS), gj, '#e4f2f8');
+    if (!burnt && T > 5 && r() < 0.45) for (let k = 0; k < 3; k++) at(x(iWS + ri(0, ws)), gj + ri(0, gt), '#1e2830');   // the windscreen cracked
+    if (T > 6 && L - iHood > 4) run(iHood + 1, L - iHood - 3, Math.floor(T / 2), 1, police ? '#2e3034' : light);   // the bonnet's crease
+    if (taxi && T > 4) run(iRoof + Math.floor(roofL / 2) - 1, 2, Math.floor(T / 2) - 1, 2, '#f0e6b0');
+    if (police && T > 4) { const m = iRoof + Math.floor(roofL / 2) - 1; run(m, 2, gj, Math.ceil(gt / 2), '#d83a2a'); run(m, 2, gj + Math.ceil(gt / 2), Math.floor(gt / 2), '#3a6ad8'); }
+    if (!burnt) { at(x(L - 2), 1, '#f0e6b0'); at(x(L - 2), T - 2, '#f0e6b0'); at(x(1), 1, '#c8302a'); at(x(1), T - 2, '#c8302a'); }
+    if (!burnt && r() < 0.25) run(iRoof, Math.max(1, Math.floor(roofL / 2)), T - 2, 1, '#1a1410');   // a door gone
+    for (let i = 0; i < (W * H) / (burnt ? 6 : 90); i++) px(ri(1, W - 1), ri(1, H - 1), burnt ? (r() < 0.6 ? '#120e0b' : '#6a3a1e') : r() < 0.7 ? '#6a3a1e' : '#5c3018');   // rust, or char
+    if (W * H > 120 && r() < 0.5) px(ri(1, W - 1), ri(1, H - 1), '#4e6a30');   // moss
+    for (const [cx, cy] of [[0, 0], [W - 1, 0], [0, H - 1], [W - 1, H - 1]]) g.clearRect(cx, cy, 1, 1);
+    // the near side: on a car lying across, its windows and doors and two wheels; on one lying up and down, its nose or tail
+    px(0, H, ink, W, F); px(1, H, dark, W - 2, F - 1); px(1, H, base, W - 2, 1);
+    if (horiz) {
+      for (let i = iBW; i < iHood; i++) if (i !== iRoof + Math.floor(roofL / 2)) px(x(i), H, glass, 1, 1);
+      px(x(iRoof + Math.floor(roofL / 2)), H, ink, 1, F - 1);   // the door seam
+      g.clearRect(2, H + F - 1, W - 4, 1);
+      const tw = W < 16 ? 2 : 3, th = F > 2 ? 2 : 1;
+      for (const t of [0.2, 0.78]) { const tx = Math.round(W * t) - 1; px(tx, H + F - th, ink, tw, th); if (tw > 2) px(tx + 1, H + F - th, '#6a6660'); }
+    } else {
+      const nose = !flip;   // the front of an up-and-down car is at its bottom unless flipped
+      px(2, H + 1, nose ? '#2a2826' : dark, W - 4, 1);
+      if (!burnt) { px(1, H, nose ? '#f0e6b0' : '#c8302a'); px(W - 2, H, nose ? '#f0e6b0' : '#c8302a'); }
+      if (!nose && W > 6) px(Math.floor(W / 2) - 1, H + 1, '#d8d0b0', 3, 1);   // the plate
+      g.clearRect(2, H + F - 1, W - 4, 1); px(1, H + F - 1, ink); px(W - 2, H + F - 1, ink);
+    }
+    if (burnt) for (let i = 0; i < W; i++) if (r() < 0.4) px(i, H + ri(0, F - 1), '#120e0b');
   }
   return c;
 }
