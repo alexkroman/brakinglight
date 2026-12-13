@@ -316,7 +316,7 @@ async function phone(browser, n, results, crews) {
     for (const tw = Date.now(); ;) { const v = await readOnce(); if (v) return v; if (Date.now() - tw > 45000) throw new Error(`phone ${n}: no rig of its own in the room for 45 s`); await sleep(150); }
   };
   // ---- the Workshop between runs, as a person goes through it: buy what READY offers, craft and bring it, fit mods ----
-  const card = loc => loc.locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " card ")][1]/b').first().evaluate(b => b.childNodes[0].textContent.trim()).catch(() => '?');
+  const card = loc => loc.locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " card ")][1]/b').first().evaluate(b => [...b.childNodes].filter(x => x.nodeType === 3).map(x => x.textContent).join('').trim()).catch(() => '?');
   const tapIt = async loc => { await loc.scrollIntoViewIfNeeded().catch(() => {}); await loc.tap({ timeout: 3000 }); await sleep(250); };
   async function workshop() {
     const out = { bought: [], crafted: '', equipped: false, mods: [], spent: null, note: '' };
@@ -328,7 +328,7 @@ async function phone(browser, n, results, crews) {
     return out;
     async function go() {
       const btn = p.locator('#builds .ws-btn');
-      if (!(await btn.isVisible())) { out.note = 'no WORKSHOP button on the launch screen'; return; }
+      if (!(await btn.isVisible())) { out.note = 'no WORKSHOP button (a first launch: it shows once a run is over)'; out.first = true; return; }
       await tapIt(btn);
       if (!(await ws.isVisible())) { out.note = 'WORKSHOP did not open'; return; }
       for (let k = 0; k < 2; k++) {   // READY: what it can buy now (the cheapest few)
@@ -523,8 +523,8 @@ async function phone(browser, n, results, crews) {
       gadget: gad, lift: { called: lift_.called, held: lift_.called !== null && how === 'extracted', hits: lift_.hits, downedOn: how === 'downed' && lift_.onPad, stood: lift_.standT },
       cut: cutRun, link: { drops: end.link.drops - link0.drops, back: end.link.back - link0.back, rejoins: end.link.rejoins - link0.rejoins },
       corr: corr.length ? { n: corr.length, p50: pct(corr, 0.5), p95: pct(corr, 0.95), max: Math.max(...corr) } : null,
-      kitOk: shop && shop.crafted ? end.kit.split(/[+(]/).includes(NAMES[shop.crafted] || '?') : null,
-      modsOk: shop && shop.mods.length ? shop.mods.every(nm => (end.kit.match(/\((.*)\)/) || ['', ''])[1].split(/[+,]/).includes(Object.keys(S.MODS).find(id => S.MODS[id].name === nm))) : null };
+      kitOk: shop && shop.crafted ? start.kit.split(/[+(]/).includes(NAMES[shop.crafted] || '?') : null,   // (the rig it launched: what it brought, before it looted anything)
+      modsOk: shop && shop.mods.length ? shop.mods.every(nm => (start.kit.match(/\((.*)\)/) || ['', ''])[1].split(/[+,]/).includes(Object.keys(S.MODS).find(id => S.MODS[id].name === nm))) : null };
     results.push(res);
     console.log(`phone ${n} run ${res.run}  ${res.build.padEnd(10)} ${res.how.padEnd(9)} life ${fmt(res.life)}  kills ${res.kills}  salvage ${res.salvage}  stash ${res.stash >= 0 ? '+' : ''}${res.stash}`
       + `  relics ${res.relics >= 0 ? '+' : ''}${res.relics}  mission ${res.job}${res.jobWanted && res.jobType !== res.jobWanted ? ` (wanted ${res.jobWanted}: none to take)` : res.jobOffered ? '' : ' (not on offer: a test pick)'}`
@@ -538,7 +538,7 @@ async function phone(browser, n, results, crews) {
     else if (res.padSeen) more.push(`on a pad ${Math.round(res.lift.stood)}s, no countdown`);
     if (res.slow) more.push(`${NET} link${res.corr ? `: rubber-band p50 ${res.corr.p50.toFixed(1)} p95 ${res.corr.p95.toFixed(1)} max ${res.corr.max.toFixed(0)}` : ''}`);
     if (res.cut) more.push(`link cut ${CUT}s${QUIET ? ' (silent)' : ''} at ${fmt(res.cut.at)}: ${res.cut.down !== null ? `SIGNAL LOST after ${(res.cut.down - res.cut.at).toFixed(1)}s` : 'never said so'}, ${res.cut.back !== null ? `back after ${(res.cut.back - res.cut.at).toFixed(1)}s ${res.cut.same ? 'to the same rig' : 'as a new rig (joined again)'}` : 'NOT BACK'}`);
-    if (res.link.drops || res.link.rejoins) more.push(`link drops ${res.link.drops}, reconnects ${res.link.back}, joined again ${res.link.rejoins}`);
+    if (res.link.drops || res.link.rejoins) more.push(`link drop events ${res.link.drops}, reconnected ${res.link.back}, joined again ${res.link.rejoins}`);
     if (res.shop) more.push(`workshop: ${res.shop.note || [res.shop.bought.length ? `bought ${res.shop.bought.join(', ')}` : 'bought nothing', res.shop.crafted ? `crafted ${res.shop.crafted}${res.shop.equipped ? ' (equipped)' : ''}` : 'crafted nothing', res.shop.mods.length ? `fitted ${res.shop.mods.join(' + ')}` : 'fitted no mod'].join(', ')}, spent ${res.shop.spent.s}S ${res.shop.spent.c}C${res.kitOk === false ? ', CRAFTED GEAR NOT IN THE KIT' : res.kitOk ? ', launched with it' : ''}${res.modsOk === false ? ', MODS NOT ON THE GUN' : res.modsOk ? ', mods on the gun' : ''}`);
     console.log(`    ${more.join('  |  ')}`);
   }
@@ -598,8 +598,8 @@ async function phone(browser, n, results, crews) {
         console.log(`  cuts: ${cs.length}, SIGNAL LOST shown ${share(cs.filter(r => r.cut.down !== null).length, cs.length)}, back ${share(back.length, cs.length)} (same rig ${back.filter(r => r.cut.same).length}, joined again ${back.filter(r => !r.cut.same).length}; median ${back.length ? (med(back.map(r => r.cut.back - r.cut.at))).toFixed(1) : '-'}s after the cut)`);
       }
       if (SHOP) {
-        const sh = results.filter(r => r.shop), went = sh.filter(r => !r.shop.note || /^stuck/.test(r.shop.note));
-        console.log(`  workshop: ${share(went.length, sh.length)} visits, bought something ${went.filter(r => r.shop.bought.length).length}, crafted ${went.filter(r => r.shop.crafted).length} (equipped ${went.filter(r => r.shop.equipped).length}, launched with it ${sh.filter(r => r.kitOk).length}), `
+        const sh = results.filter(r => r.shop && !r.shop.first), went = sh.filter(r => !r.shop.note || /^stuck/.test(r.shop.note));
+        console.log(`  workshop (after a first run): ${share(went.length, sh.length)} visits, bought something ${went.filter(r => r.shop.bought.length).length}, crafted ${went.filter(r => r.shop.crafted).length} (equipped ${went.filter(r => r.shop.equipped).length}, launched with it ${sh.filter(r => r.kitOk).length}), `
           + `fitted mods ${went.filter(r => r.shop.mods.length).length} (on the gun ${sh.filter(r => r.modsOk).length}), stuck ${sh.filter(r => /^stuck/.test(r.shop.note)).length}`
           + `${[...new Set(sh.map(r => r.shop.note).filter(Boolean))].map(t => `\n    ${t}`).join('')}`);
       }
