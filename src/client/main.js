@@ -825,7 +825,7 @@ function contractMarks(st, self, map = false) {
 const heldMark = (self, m) => !!(launchedJob && launchedJob.goal === 'hold' && STEP_MARK[launchedJob.at] === m.k && ((self.ch || 0) >> m.v) & 1);
 const markCol = (m, blink) => (m.k === 'haulgate' ? '#7fc8ff' : m.k === 'target' ? (blink ? '#ffffff' : '#ffd27a') : m.k === 'cargo' ? (blink ? '#ffffff' : '#7fe0ff') : m.k === 'hauler' || m.k === 'ward' ? (m.on && blink ? '#ff5a3a' : '#7fc8ff')
   : m.k === 'relay' && m.on ? (blink ? '#ffffff' : '#7fe0ff') : '#bfe8ff');
-// what the ring round your rig is counting (state cp): the crate at the east door (the server says so: cpc), or your
+// what the ring round your rig is counting (state cp): the crate at the lift door (the server says so: cpc), or your
 // contract step's action
 const cpLabel = (j, self) => (self.cpc ? 'THE CRATE'
   : !j || !j.contract || jobDone ? ''   // (the step's just done: what's left of its count is a beat behind)
@@ -1821,7 +1821,7 @@ class Battle {
       const cs = (cr.v ? vaultSpr : crateSpr)(cr.open);
       put(cr.y / U, null, cs, P(cr.x) - Math.round(cs.width / 2), P(cr.y) + 3 - cs.height);   // (where drawSpr puts it)
     });
-    // contracts' things (state.marks): the Exit Four rig, the hauler, the relay masts, the old frame, the crate at the east door
+    // contracts' things (state.marks): the Exit Four rig, the hauler, the relay masts, the old frame, the crate at the lift door
     const inView = m => m.x > vx0 - 60 && m.x < vx1 + 60 && m.y > vy0 - 60 && m.y < vy1 + 60;
     const tagList = [];   // their names, drawn over the world below (what your mission is about first)
     const wantK = stepNow() ? STEP_MARK[launchedJob.at] : '';

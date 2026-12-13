@@ -1,6 +1,6 @@
 // Contracts (LORE.md: Contracts): the places and things in the city that a contract is about, and each rig's progress
 // on the one it took. The world (index.js) owns the rigs, the items and the clock; this keeps
-//   the marked places: three relay rooms, the old frame, the crate at the east door, Carrow Savings (a vault),
+//   the marked places: three relay rooms, the old frame, the crate at the lift door, Carrow Savings (a vault),
 //     the pump houses (ruins) and motor sheds (yard), where impellers and fan motors lie
 //   the Exit Four rig: walks the south run with its radio dead, never fires, can't be stopped
 //   the hauler: crosses the city every few minutes, slow and loud; downing it spills salvage and costs the rig that
@@ -49,42 +49,55 @@ export function makeContracts(ctx) {
   const needOf = id => (S.contractById(id)?.shared?.need) || 8;
 
   // ---------- the places: chosen once the city is built ----------
-  function districtSpots(kind, n, apart) {
-    const half = ctx.half, ds = ctx.districts().filter(d => d.k === kind), out = [];
-    for (let i = 0; i < 80 && out.length < n; i++) {
-      const d = ds.length ? ds[Math.floor(random() * ds.length)] : { x: rand(-half * 0.8, half * 0.8), y: rand(-half * 0.8, half * 0.8) };
-      const s = ctx.freeSpot(d.x + rand(-160, 160), d.y + rand(-160, 160), 30);
-      if (Math.abs(s.x) > half * 0.92 || Math.abs(s.y) > half * 0.92) continue;
-      if (out.every(o => dist(o, s) > apart) || i > 60) out.push(s);
+  // Every marked place is picked the same way, so they're scattered over the whole city instead of piling up at its
+  // edges: of a few candidates, the one with the most room, where room is the distance to the nearest place already
+  // picked (of any kind) or, if less, a little more than its distance to the city's edge (so the edge counts as a neighbour, and a
+  // place in the middle is as likely as one by the wall)
+  const EDGE = 0.8;   // no marked place farther out than this share of the way to the city's edge
+  const inside = (s, f = EDGE) => Math.abs(s.x) <= ctx.half * f && Math.abs(s.y) <= ctx.half * f;
+  const roomOf = (s, taken) => Math.min(1.2 * (ctx.half - Math.max(Math.abs(s.x), Math.abs(s.y))), ...taken.map(o => dist(o, s)));
+  function best(cands, taken) {
+    let out = null, bd = -1;
+    for (const s of cands) { if (!s || !inside(s)) continue; const d = roomOf(s, taken); if (d > bd) { bd = d; out = s; } }
+    return out;
+  }
+  // n spots, each the roomiest of a few tries from `gen` (a spot's maker; null when it has nothing to offer)
+  function scatter(n, taken, gen, tries = 24) {
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      const s = best(Array.from({ length: tries }, gen), [...taken, ...out]);
+      if (s) out.push(s);
     }
     return out;
   }
-  // n spots spread over the whole city (each the farthest of a few tries from the ones already picked)
-  function spread(n) {
-    const half = ctx.half * 0.85, out = [];
-    for (let k = 0; k < n; k++) {
-      let best = null, bd = -1;
-      for (let i = 0; i < 16; i++) {
-        const s = ctx.freeSpot(rand(-half, half), rand(-half, half), 30);
-        const d = out.length ? Math.min(...out.map(o => dist(o, s))) : random();
-        if (d > bd) { bd = d; best = s; }
-      }
-      out.push(best);
-    }
-    return out;
+  // a spot anywhere in the city
+  const anywhere = () => ctx.freeSpot(rand(-ctx.half * EDGE, ctx.half * EDGE), rand(-ctx.half * EDGE, ctx.half * EDGE), 30);
+  // a spot in a district of this kind (anywhere, if the city has none)
+  function inDistrict(kind) {
+    const ds = ctx.districts().filter(d => d.k === kind);
+    return () => { if (!ds.length) return anywhere(); const d = ds[Math.floor(random() * ds.length)]; return ctx.freeSpot(d.x + rand(-160, 160), d.y + rand(-160, 160), 30); };
   }
   function place() {
-    const half = ctx.half;
+    const half = ctx.half, taken = [];
+    const add = ls => { taken.push(...ls); return ls; };
+    const relay = add(scatter(CT.SPOTS.relay, taken, anywhere));
+    const wreck = add(scatter(1, taken, inDistrict('yard')))[0] || ctx.freeSpot(-half * 0.4, half * 0.3, 30);
+    const pumps = add(scatter(CT.SPOTS.pumps, taken, inDistrict('ruins')));
+    const sheds = add(scatter(CT.SPOTS.sheds, taken, inDistrict('yard')));
     const vaults = ctx.crates().filter(c => c.vault);
+    const vault = best(vaults, taken) || (vaults.length ? vaults[Math.floor(random() * vaults.length)] : null);
+    if (vault) taken.push(vault);
+    // the crate at the lift door: deep in the city, like the rest
+    const crate = scatter(1, taken, anywhere)[0] || ctx.freeSpot(0, 0, 30);
     spots = {
-      relay: spread(CT.SPOTS.relay).map((s, i) => ({ ...s, id: i, by: null })),
-      wreck: { ...districtSpots('yard', 1, 0)[0] || ctx.freeSpot(-half * 0.4, half * 0.3, 30), cords: 0 },
-      crate: { ...ctx.freeSpot(half * 0.88, rand(-half * 0.3, half * 0.3), 30), held: [], by: null },
-      pumps: districtSpots('ruins', CT.SPOTS.pumps, 400).map((s, i) => ({ ...s, id: i, cargo: 'impeller', t: -99, by: null })),
-      sheds: districtSpots('yard', CT.SPOTS.sheds, 400).map((s, i) => ({ ...s, id: i, cargo: 'motor', t: -99, by: null })),
-      vault: vaults.length ? vaults[Math.floor(random() * vaults.length)] : null,
+      relay: relay.map((s, i) => ({ ...s, id: i, by: null })),
+      wreck: { ...wreck, cords: 0 },
+      crate: { ...crate, held: [], by: null },
+      pumps: pumps.map((s, i) => ({ ...s, id: i, cargo: 'impeller', t: -99, by: null })),
+      sheds: sheds.map((s, i) => ({ ...s, id: i, cargo: 'motor', t: -99, by: null })),
+      vault,
     };
-    const g = ctx.freeSpot(rand(-half * 0.5, half * 0.5), rand(half * 0.3, half * 0.8), 20);
+    const g = ctx.freeSpot(rand(-half * 0.5, half * 0.5), rand(half * 0.3, half * 0.7), 20);
     ghost = { x: g.x, y: g.y, path: [], waitT: 0, aim: 0 };
     hauler = { cfg: CT.HAULER, on: false, nextT: ctx.time() + rand(...CT.HAULER.first), runs: 0 };
     planRun();
@@ -95,16 +108,18 @@ export function makeContracts(ctx) {
   // take nothing from the contracts' draws
   function remnantSpots() {
     const rnd = S.seeded((Math.round(spots.crate.y) * 7919 + Math.round(spots.wreck.x) * 104729 + Math.round(spots.wreck.y)) >>> 0);
-    const half = ctx.half, out = [], taken = [spots.wreck, spots.crate, ...spots.relay, ...spots.pumps, ...spots.sheds];
+    const out = [], taken = [spots.wreck, spots.crate, ...spots.relay, ...spots.pumps, ...spots.sheds, ...(spots.vault ? [spots.vault] : [])];
     const pool = REMNANTS.map((r, i) => ({ r, i, o: rnd() })).sort((x, y) => x.o - y.o);
     for (const { r, i } of pool) {
       if (out.length >= CT.SPOTS.remnants) break;
       const ds = ctx.districts().filter(d => d.k === r.at); if (!ds.length) continue;
-      for (let k = 0; k < 6; k++) {
+      const cands = [];
+      for (let k = 0; k < 8; k++) {
         const d = ds[Math.floor(rnd() * ds.length)], s = ctx.freeSpot(d.x + (rnd() - 0.5) * 360, d.y + (rnd() - 0.5) * 360, 24, rnd);
-        if (Math.abs(s.x) > half * 0.92 || Math.abs(s.y) > half * 0.92) continue;
-        if ([...taken, ...out].every(o => dist(o, s) > 220)) { out.push({ x: s.x, y: s.y, id: r.id, i }); break; }
+        if ([...taken, ...out].every(o => dist(o, s) > 220)) cands.push(s);
       }
+      const s = best(cands, [...taken, ...out]);
+      if (s) out.push({ x: s.x, y: s.y, id: r.id, i });
     }
     return out;
   }
@@ -114,7 +129,7 @@ export function makeContracts(ctx) {
     const g = ghost, t = ctx.time();
     if (!g.path.length) {
       if (t < g.waitT) return;
-      const half = ctx.half, to = ctx.freeSpot(g.x + rand(-700, 700), Math.max(half * 0.2, Math.min(half * 0.88, g.y + rand(-500, 500))), 20);
+      const half = ctx.half, to = ctx.freeSpot(g.x + rand(-700, 700), Math.max(half * 0.2, Math.min(half * 0.75, g.y + rand(-500, 500))), 20);
       g.path = ctx.pathTo(g, to).slice(0, 40); g.waitT = t + rand(...CT.GHOST.wait);
       return;
     }
@@ -128,7 +143,7 @@ export function makeContracts(ctx) {
   // where to wait for it (state.marks 'haulgate')
   function planRun() {
     const half = ctx.half, y0 = rand(-half * 0.6, half * 0.6), y1 = rand(-half * 0.6, half * 0.6), west = random() < 0.5;
-    hauler.from = ctx.freeSpot((west ? -1 : 1) * half * 0.9, y0, 24); hauler.to = ctx.freeSpot((west ? 1 : -1) * half * 0.9, y1, 24);
+    hauler.from = ctx.freeSpot((west ? -1 : 1) * half * 0.75, y0, 24); hauler.to = ctx.freeSpot((west ? 1 : -1) * half * 0.75, y1, 24);
   }
   // when the next run sets out: soon if a rig is out to guard it, else after the usual gap
   const guardWaiting = () => ctx.field().some(p => p.job && p.job.goal === 'escort' && p.job.at === 'hauler' && !p.cmet);
@@ -341,7 +356,7 @@ export function makeContracts(ctx) {
       }
     }
   }
-  // the crate at the east door: stand still beside it and you take what's in it (the last thing left), or, if it's
+  // the crate at the lift door: stand still beside it and you take what's in it (the last thing left), or, if it's
   // empty, leave one thing of yours (a named material, else a relic). People only: a bot has nothing to say to Kade
   function put(thing) { const c = spots.crate; c.held.push(thing); while (c.held.length > CT.CRATE.keep) c.held.shift(); }
   function useCrate(p, dt) {

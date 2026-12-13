@@ -1276,7 +1276,7 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
   // shot during its wind-up: no flare
   g.time += F.every + 1; g.sentries = [t]; place(t, 0, 0, 0);
   A.kit.weapon = 'rail'; A.ammo = 99; A.aimA = Math.PI;
-  const shot = watch(F.charge + 0.5, () => { A.trig = t.act === 'flare'; A.aimA = Math.PI; });
+  const shot = watch(F.charge + 0.5, () => { A.trig = t.act === 'flare'; A.aimA = Math.atan2(t.y - A.y, t.x - A.x); });   // (aimed at it: it may step off its spot before it winds up)
   A.trig = false;
   ok(shot.some(e => e.sub === 0) && shot.some(e => e.sub === 3) && !shot.some(e => e.sub === 1), `hurt enough while it winds up, the flare never goes up (${shot.map(e => e.sub).join(' ')})`);
 }
@@ -1383,7 +1383,7 @@ test('contracts: scan, fetch, hold, leave and escort each get done in the city',
   run(0.2, () => put(t, off));
   assert.ok(t.cp > 0 && t.cpd, 'stepping off runs the count back down, and the phone is told so');
   run(3.2, () => put(t, C.spots.crate));
-  assert.ok(t.cmet && C.spots.crate.held.length === 1, "Kade's thread goes in the crate at the east door");
+  assert.ok(t.cmet && C.spots.crate.held.length === 1, "Kade's thread goes in the crate at the lift door");
   const u = go('U', 'clear'); u.relics = ['A DOG TAG'];
   const away = { x: C.spots.crate.x - 900, y: C.spots.crate.y };
   run(1, () => { put(u, C.spots.crate); put(t, away); });
