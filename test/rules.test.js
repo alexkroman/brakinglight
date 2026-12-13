@@ -1426,3 +1426,14 @@ test('contracts: a guard by the hauler brings the Seal down on it, and a downed 
   assert.ok(!h.on && p.cprog === 0 && was > 0 && !p.cmet, `it went down: the count starts over (on ${h.on} cprog ${p.cprog} was ${was} met ${p.cmet})`);
   w.dispose();
 });
+
+// mods fitted at the bench between runs go on the next launch's gun: the phone's echo of its picks from the field (queued) doesn't win
+{
+  const w = world(), P = w.addPlayer('M', false);
+  w.input(P, 'mods', { mods: ['shred_tip'] }); w.deploy(P);
+  w.input(P, 'mods', { mods: ['shred_tip'] });   // the phone resends its picks as it launches, from the field: queued for the next launch
+  P.state = 'spec';   // the run ends
+  w.input(P, 'mods', { mods: ['bank_choke'] });   // fitted at the bench before launching again
+  w.deploy(P);
+  ok(P.kit.mods.length === 1 && P.kit.mods[0] === 'bank_choke', `bench-fitted mods go on the next launch's gun, not the last pick (got ${P.kit.mods})`);
+}

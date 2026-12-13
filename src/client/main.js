@@ -398,7 +398,10 @@ function sendSteps(scene) {   // one input per fixed step that's due
         if (scene && scene.U) { const left = mag.ammo; fx.push(() => scene.onLocalShot(self, W, left)); }
       }
     }
-    Object.assign(moveInput.data, { dx: mvS.x, dy: mvS.y, a: aimA ?? 0, aiming: aimA !== null, f, s: slowed });
+    // (the link stalling, or lost: the server stops your rig where it is when your stick stops coming (room.js
+    // INPUT_STALE_MS), so it stands still here too, and doesn't snap back a long way when the link's back)
+    const held = linkDown || performance.now() - heard > 1200;
+    Object.assign(moveInput.data, { dx: held ? 0 : mvS.x, dy: held ? 0 : mvS.y, a: aimA ?? 0, aiming: !held && aimA !== null, f: f && !held, s: slowed });
     moveInput.send();
   }
   for (const f of fx) f();
@@ -468,7 +471,9 @@ const autoTier = () => (plate >= 6 || archive.length >= 16 ? 2 : plate >= 2 || a
 // the Warden's missions are only on offer while it's in the city (the server holds to that too); wback: when it's back
 const wardenOut = () => !(room && room.state) || !!room.state.wup;
 const doable = j => !S.needsWarden(j) || wardenOut();
+let testJob = null;   // (a test's pick: brakinglight.missionType steers the launch to a type the offers don't have)
 const job = () => {
+  if (testJob && doable(testJob)) return testJob;
   const ls = S.bountiesOn(deal + jobsOf, side), steps = S.contractsOn(side, cprog, archive.length).filter(x => x.step && !x.locked).map(x => x.step);
   return S.autoPick([...ls, ...steps].filter(doable), autoType, autoTier()) || ls.find(doable) || ls[0];
 };
@@ -500,7 +505,7 @@ const wreckLeft = self => {
   }
   return true;
 };
-let jobDone = false, launchedJob = null;   // this life's bounty (as the server set it at launch), and whether it's done
+let jobDone = false, launchedJob = null, launches = 0;   // this life's bounty (as the server set it at launch), and whether it's done
 const buildLaunchCost = id => S.buildCost(id, standing[side]);   // a rig costs the same whether or not you bring gear
 const modLaunchCost = (ms = modPick) => S.cleanMods(ms).reduce((s, id) => s + (carriedMods().includes(id) ? 0 : (S.MODS[id]?.cost || 0)), 0);
 const launchWeapon = () => (carry && carry.weapon) || (S.BUILDS[build] ? S.BUILDS[build].kit.weapon : S.STARTERS[side].weapon);
@@ -1381,7 +1386,7 @@ class Battle {
       }
       else if (k === 'f') (this.news ||= []).push({ text: e[3], t: now });   // news from near you: a kill, a lift, a vault
       else if (k === 'l' && e[1] === me) {
-        jobDone = false; declined = new Set(); autoSent.clear(); launchedJob = S.bountyById(e[4]) || null;
+        jobDone = false; declined = new Set(); autoSent.clear(); launchedJob = S.bountyById(e[4]) || null; launches++;
         if (launchedJob && launchedJob.contract) { this.floater(`CONTRACT: ${launchedJob.name}`, '#7fe0ff'); showToast(launchedJob.brief, '#bfe8ff', null, 7000); }
         else if (launchedJob) this.floater(`BOUNTY: ${launchedJob.desc}`, '#ffd27a');
         if (e[3]) {
@@ -2409,9 +2414,9 @@ class Battle {
       : lj0 && lj0.goal === 'scan' && (lj0.at === 'sentry' || lj0.at === 'rig') && !self.tk ? [lj0.at === 'rig' ? 'NO RIG NEAR: GO HUNTING' : `NO ${(lj0.kind || 'SENTRY').toUpperCase()} IN THE CITY YET`, '#ffd27a']
       : haulDue ? [`THE ${st.haulW ? 'WATER TRUCK' : 'COPPER CART'} SETS OUT IN ${clockOf(haulDue)}`, '#7fc8ff']
       : pad && pad.call && padFar <= 900 ? [`LIFT CALLED · ${padFar}M`, '#bff8ff']
-      : gotStepCargo(lj0, myCargo) ? ['NOW: A GREEN PAD', '#7fe0ff']   // (got it: what's left is the lift)
+      : gotStepCargo(lj0, myCargo) ? ['NOW: THE LIFT', '#7fe0ff']   // (got it: what's left is the lift)
       : myCargo.includes('tag') ? ['YOU HAVE THE TAG: EVERYONE SEES YOU', blink ? '#ff5a3a' : '#ffd27a']
-      : firstRun() ? [launchedJob && launchedJob.type && launchedJob.type !== 'haul' && !jobDone ? 'MISSION → GREEN PAD' : 'LOOT → GREEN PAD', '#d8c8a8'] : ['', ''];
+      : firstRun() ? [launchedJob && launchedJob.type && launchedJob.type !== 'haul' && !jobDone ? 'MISSION → LIFT' : 'LOOT → LIFT', '#d8c8a8'] : ['', ''];
     const myMods = live ? S.cleanMods(self.mods) : [], curW = live ? S.weaponStats(self.weapon, myMods) : null;
     const tierMap = { [self.weapon]: self.wt || 1, [self.armor]: self.at || 1, [self.gadget]: self.gt || 1 }, meFx = S.rigModEffects(activeRigMods);
     const kitRows = live && GEAR[self.weapon] ? [self.weapon] : [];   // (just the gun and its ammo: armor is the blue bar, the rest is on the loot card)
@@ -3034,7 +3039,7 @@ addEventListener('keydown', e => {
 
 // ---------- joining: straight into the world on load, watching it from the launch screen; Colyseus keeps the state in sync ----------
 let battle = null, sticks = null;
-let heard = performance.now(), linkDown = false, updating = false;
+let heard = performance.now(), linkDown = false, updating = false, linkLog = { drops: 0, back: 0, rejoins: 0 };   // (linkLog: for play tests)
 // Joining the world, and joining again: the page never reloads to get back in. A reload with no signal leaves the
 // browser's own error page, which only a person can get past; so it's kept for a deploy (new code to load), and only
 // once the server answers.
@@ -3084,7 +3089,7 @@ async function joinWorld() {
 }
 async function rejoin() {
   if (rejoining) return;
-  rejoining = true; linkDown = true;
+  rejoining = true; linkDown = true; linkLog.rejoins++;
   const r = await joinWorld();
   myDrone = null;   // (your drone's prediction starts over against the new room)
   wireRoom(r);
@@ -3130,8 +3135,8 @@ function wireRoom(r) {
   room.reconnection.maxRetries = 300;
   room.reconnection.maxDelay = 2000;
   room.reconnection.minUptime = 0;   // (a drop soon after getting back is still a drop to come back from, not the end)
-  room.onDrop(() => { linkDown = true; });
-  room.onReconnect(() => { linkDown = false; heard = performance.now(); });
+  room.onDrop(() => { linkDown = true; linkLog.drops++; });
+  room.onReconnect(() => { linkDown = false; heard = performance.now(); linkLog.back++; });
   room.onStateChange(() => { heard = performance.now(); });
 }
 
@@ -3165,4 +3170,30 @@ setInterval(() => {
 // for tests and the console: the room, which drone is yours, and where you're aiming
 window.brakinglight = { pickBuild: id => pickBuild(id), get build() { return build; }, get scene() { return battle; }, get room() { return room; }, get me() { return me; }, get watch() { return watchId; }, next: nextWatch, launch: () => launch(), get aim() { return aimA; }, setAim(a) { mouseAim = false; mousePos.has = false; aimA = a; },   // play tests hold the aim stick this way (the gun fires on a lock, as for anyone)
    get predict() { return predict; }, corrections,
+  // play tests: steer AUTO to a mission type (it takes the next type after the last one launched), and read the mission
+  // you're on with the marks its edge markers point at (what a person sees, no more)
+  // (tests: the launch takes a mission of type t: from the offers when one's there, else (k) any contract step of that
+  // type the side can take, as if its chain were that far along (the server takes any step; a bounty only while it's
+  // on offer); null clears it. Answers { id, type, offered })
+  missionType(t, k = 0) {
+    testJob = null; const T = S.MISSION_TYPES, i = T.indexOf(t);
+    if (i >= 0) {
+      setAutoType(T[(i + T.length - 1) % T.length]);
+      if (S.typeOf(job()) !== t) {
+        const pool = S.CONTRACT_STEPS.filter(x => S.forSide(x, side)).filter(x => S.typeOf(x) === t && doable(x));
+        testJob = pool.length ? pool[k % pool.length] : null;
+      }
+    }
+    renderBuilds(); const j = job(); if (room) room.send('job', { id: j.id });
+    return j ? { id: j.id, type: S.typeOf(j), offered: !testJob } : null;
+  },
+  get launches() { return launches; },
+  get selfAt() { return myDrone ? { x: myDrone.value('x'), y: myDrone.value('y') } : null; },   // (tests: where your rig is drawn: the prediction, ahead of the server's word)
+  get link() { return { down: linkDown, ...linkLog }; }, get crewLink() { return crewLink(); },   // (tests: the signal, and the invite link SHARE CREW sends)   // (tests: the launch event, which sets this life's mission, comes a beat after the phone is in)
+  get mission() {
+    const st = room && room.state, self = st && st.players && st.players.get(String(me)), j = launchedJob;
+    if (!j || !self) return null;
+    return { id: j.id, type: j.type, goal: j.goal, at: j.at || '', cargo: j.cargo || '', n: j.n || 1, keep: j.keep || 0, r: j.r || 0, clean: !!j.clean, desc: j.desc || '', done: jobDone,
+      marks: self.s === 'in' ? contractMarks(st, self).map(m => ({ k: m.k, x: m.x, y: m.y, n: m.n, on: !!m.on })) : [] };
+  },
   get sticks() { const at = sticks && sticks.at; return at ? { r: STICK_R, move: { x: at.lx, y: at.y }, aim: { x: at.rx, y: at.y } } : null; } };

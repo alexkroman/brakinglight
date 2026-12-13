@@ -132,7 +132,7 @@ export class TextLayer {
 const QUIET = 50, QUIET_MAX = 3;
 export function layText(T, labels, x0, y0, x1, y1, blocks = []) {
   labels.sort((a, b) => b[4] - a[4]);
-  const placed = [...blocks], seen = new Set();
+  const placed = [], seen = new Set();
   let quiet = 0;
   for (const [x, y, s, col, pri, once] of labels) {
     if (y < y0 - 6 || y > y1 + 2 || x < x0 - 6 || x > x1 + 6) continue;
@@ -142,9 +142,10 @@ export function layText(T, labels, x0, y0, x1, y1, blocks = []) {
     const size = low ? TXT.SMALL : TXT.MID, [w, h] = T.box(s, size);
     if (!w) continue;
     const lx = Math.max(x0 + 1, Math.min(x1 - w - 1, x - w / 2));
-    for (const dy of [0, -h - 1, h + 1]) {
+    for (const dy of [0, -h - 2, h + 2]) {   // (and a pixel clear of the other labels: two stacked labels touching read as one)
       const ly = Math.max(y0 + 1, Math.min(y1 - h - 1, y + dy));
-      if (placed.some(r => lx < r[0] + r[2] && r[0] < lx + w && ly < r[1] + r[3] && r[1] < ly + h)) continue;
+      if (blocks.some(r => lx < r[0] + r[2] && r[0] < lx + w && ly < r[1] + r[3] && r[1] < ly + h)) continue;
+      if (placed.some(r => lx - 1 < r[0] + r[2] && r[0] < lx + w + 1 && ly - 1 < r[1] + r[3] && r[1] < ly + h + 1)) continue;
       placed.push([lx, ly, w, h]);
       if (low) quiet++;
       T.text(s, lx, ly, size, col, 'left', low ? 0.75 : 1);

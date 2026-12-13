@@ -770,7 +770,13 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (left >= c.n) {   // the lift's coming: loud, the Seal hears it far off; for a rig just through a fight the Director hushes it to
         c.n++;           // an ordinary noise (only sentries near their own posts hear it, and don't come running as for a lift)
         const hush = on.some(p => director.intensity(p) > DIRECTOR.hush);
-        { const n = { x: d.x, y: d.y, t: time, who: on[0] || null }; if (!hush) { n.loud = SEAL.call; n.lift = true; } noise.push(n); }
+        const n = { x: d.x, y: d.y, t: time, who: on[0] || null };
+        if (!hush) {   // heard far off, but only the SEAL.pull nearest sentries come running: a lift is a fight, not a crowd
+          const near = [];
+          nearSentries(d.x, d.y, SEAL.call, q => { if (q.state === 'in') near.push([dist(q, d), q]); });
+          Object.assign(n, { loud: SEAL.call, lift: true, only: new Set(near.sort((a, b) => a[0] - b[0]).slice(0, SEAL.pull).map(e => e[1])) });
+        }
+        noise.push(n);
       }
       for (const p of on) { p.ext = left; p.holding = c; c.held.add(p); c.on.set(p, left); if (p.log) p.log.held += DT; }
       if (c.seal === null && nearSentries(d.x, d.y, SEAL.W.range, q => dist(q, d) < SEAL.W.range)) c.seal = +left.toFixed(1);
@@ -788,7 +794,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function extract(p, bonus = 0) {
     const mats = p.mats || [], matVal = mats.reduce((sum, id) => sum + S.matPay(id, p.side), 0);
     p.salvage += bonus; const rawSalvage = p.salvage; p.banked = rawSalvage + matVal; p.bankedRelics = p.relics.length; p.bankedMats = mats.length; p.bankedCores = p.cores || 0;
-    p.carry = keepable(p.kit); p.carryTiers = keepableTiers(p.kit, p.tiers); p.modPick = null;
+    p.carry = keepable(p.kit); p.carryTiers = keepableTiers(p.kit, p.tiers); p.modPick = null; p.later?.delete('mods');   // back to the mods it got out with
     bountyCheck(p, 'out');
     C.out(p);
     const j = p.job;
@@ -1139,7 +1145,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         noiseGrid.each(t.x, t.y, Math.max(cfg.hear, SEAL.call, SEAL.vault), o => {
           if (o.who && o.who.sentry) return;
           const d = dist(o, t);
-          if (d < (o.loud || cfg.hear) && (o.lift || leashed(o)) && d < nd) { nd = d; n = o; }
+          if (d < (o.loud || cfg.hear) && (o.lift || leashed(o)) && (!o.only || o.only.has(t)) && d < nd) { nd = d; n = o; }
         });
         if (n) { t.alert = stamp(n); t.lift = !!n.lift; if (cfg.lob) t.seen = stamp(n); }
       }
@@ -2081,6 +2087,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function input(p, type, d, now = false) {
     if (!p || !d || typeof d !== 'object') return;
     if (LOADOUT.has(type) && p.state === 'in' && !p.bot && !now) { (p.later ||= new Map()).delete(type); p.later.set(type, d); return; }
+    if (LOADOUT.has(type) && !now) p.later?.delete(type);   // a choice made between runs replaces one queued from the field (else the stale one wins at launch)
     if (type === 'input') {
       let dx = Number.isFinite(+d.dx) ? +d.dx : 0, dy = Number.isFinite(+d.dy) ? +d.dy : 0; const l = Math.hypot(dx, dy);
       if (l > 1) { dx /= l; dy /= l; }
