@@ -70,6 +70,7 @@ Open http://<your-computer-ip>:3000 on phones on the same Wi-Fi.
     npm run economy -- 30          # what 30 minutes of bot runs pay, what everything costs, and how long the progression loop lasts
     npm run progression            # what a player owns by day of play, how much it wins, and a fresh BOT_LADDER to paste
     npm run playtest -- --phones 2 # scripted iPhones play real runs in a local world
+    npm run playtest -- --phones 9 # one phone a mission type: each works its mission from its screen's markers
     npm run fuzz -- --shots out    # phones and desktops in random sizes mash the client: errors, and screens that don't look right
     npm run load                   # how many people one world holds on a capped server (0.5 CPU, 512 MB; Linux, root)
     npm run logs                   # how real people play on the live server (see Play log below)
