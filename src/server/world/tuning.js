@@ -18,6 +18,9 @@ export const T = {
   WARDEN_BACK: 480,     // the Warden is back this long after going down
   SHIFT: 600,           // the buyers put up new bounties this often
   PADS: { area: 64e6, warn: 20, open: [180, 270], gap: [4, 12] },   // a lift pad for every area units^2; announced warn s ahead, open 3-4.5 minutes (long enough to reach one from across a district), then it moves
+  // where a pad that moves goes: of `tries` open spots, the one with the most rigs in reach (a person counts `person`
+  // rigs; reach: a rig's pull fades over this far), never nearer a rig than `clear` (a lift isn't dropped on anyone)
+  PAD_PLACE: { tries: 24, reach: 1800, clear: 600, person: 2 },
   SLEEP: 1400,          // a sentry with no rig this close stands still (nobody's there to see it)
   ATTACKERS: 2,         // at most this many bots and sentries go after the same rig at once (one that shoots back always may)
   FEED_R: 2400,         // a kill, a lift or a vault is told to the phones this close to it

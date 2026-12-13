@@ -679,13 +679,25 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // ---------- extraction pads: each announced, open a while, then shut and somewhere else in the city ----------
   // how many lift pads the city has (at least 4; more in a bigger city)
   const padCount = () => Math.max(4, Math.round(size * size / PADS.area));
+  // where it goes: kept apart from the other pads and, once there are rigs in the field, between them (the open spot
+  // with the most rigs in reach, none of them on top of it), so a lift is somewhere rigs can get to, and meet at
   function placePad(i, first) {
-    const n = padCount(), apart = size / Math.sqrt(n) * 0.6, lim = half * 0.92;
-    let spot = null;
-    for (let k = 0; k < 24 && !spot; k++) {
+    const n = padCount(), apart = size / Math.sqrt(n) * 0.6, lim = half * 0.92, PP = T.PAD_PLACE;
+    const field = first ? [] : raiders();
+    const pull = s => {
+      let v = 0;
+      for (const p of field) { const d = dist(p, s); if (d < PP.clear) return -1; v += (p.bot ? 1 : PP.person) * Math.exp(-((d / PP.reach) ** 2)); }
+      return v;
+    };
+    let spot = null, best = -Infinity, any = null;
+    for (let k = 0; k < PP.tries; k++) {
       const s = freeSpot(rand(-lim, lim), rand(-lim, lim), PAD_R);
-      if (pads.every((d, j) => !d || j === i || dist(d, s) > apart) || k === 23) spot = s;
+      any ||= s;
+      if (!pads.every((d, j) => !d || j === i || dist(d, s) > apart)) continue;
+      if (!field.length) { spot = s; break; }
+      const v = pull(s); if (v > best) { best = v; spot = s; }
     }
+    spot ||= any;
     const at = first ? time + rand(-PADS.open[0], PADS.warn) : time + PADS.warn + rand(...PADS.gap);
     pads[i] = { x: spot.x, y: spot.y, open: false, at, closeAt: Math.max(at, time) + rand(...PADS.open), call: null, cool: 0, arm: 0 };
     ver.pads++;

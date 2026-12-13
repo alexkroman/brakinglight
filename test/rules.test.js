@@ -1042,6 +1042,20 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
   ok(d1.open && w.pads[0] === d1, 'and opens again in its new place');
   w.dispose();
 }
+{ // a pad that moves goes between the rigs in the field: in reach of them, never on top of one
+  const w = world({ seed: 45, size: 16000 }), P = w.addPlayer('P', false);
+  w.deploy(P);
+  const PP = G.TUNE.PAD_PLACE, park = () => Object.assign(P, { x: 4000, y: 4000, dx: 0, dy: 0, lx: 4000, ly: 4000 });
+  const moved = new Set();
+  for (let n = 0; n < 40 && moved.size < w.pads.length; n++) {   // (till every pad has moved once)
+    const i = w.pads.reduce((b, d, k) => (d.closeAt < w.pads[b].closeAt ? k : b), 0);
+    park(); w.time = Math.max(w.time, w.pads[i].closeAt); park(); w.update(); moved.add(i);
+  }
+  const ds = w.pads.map(d => Math.hypot(d.x - 4000, d.y - 4000));
+  ok(moved.size === w.pads.length && ds.every(d => d >= PP.clear), `no pad lands within ${PP.clear} of a rig`);
+  ok(Math.min(...ds) < 3000, `one lands in reach of the one rig in a big city (${Math.min(...ds) | 0} off)`);
+  w.dispose();
+}
 { // bots keep the field at its count: a downed bot comes back, and a person in the field takes a bot's place
   const w = world({ seed: 45, bots: 4 });
   const bots = () => Object.values(w.players).filter(p => p.bot);
