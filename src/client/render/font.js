@@ -58,26 +58,93 @@ const hexCache = Object.create(null);
 export const hex = c => (hexCache[c] ??= parseInt(c.slice(1), 16));
 export const fade = (now, t0, len) => Math.max(0, 1 - (now - t0) / len);
 
-// World labels (in screen art px), laid out once a frame: the art is coarse (an art pixel is several screen pixels on a phone), so the
-// smallest text is still big, and labels left where they fall pile up on each other. Most important first (pri), each
-// kept inside the view (x0..x1, y0..y1), and one that would land on another already placed tries a row up, then a row
-// down, and otherwise isn't drawn this frame. labels: [x (center), y (top), text, color, pri]
+// ---------- the text layer: world text drawn sharp, at its own size, over the coarse art ----------
+// The art is drawn a few screen px per art pixel (PX), so text drawn in it can't be smaller than 5 art px (15 screen
+// px) tall. World text goes on this layer instead: a clear canvas over the art at the screen's own resolution, where a
+// glyph pixel is any size. Positions are still given in screen art px (what the rest of the drawing uses).
+// Sizes are CSS px per glyph pixel (the glyphs are 3x5):
+export const TXT = {
+  BIG: 3,      // a moment you must see: ARMOR BROKEN, FLARE!, a crit's number (as big as the art's own text was)
+  MID: 2,      // what you act on: rigs' names, threats, your mission's places, the edge markers, damage numbers
+  SMALL: 1.5,  // the scenery: place names, crate hints, things far off (dimmed too)
+};
+export class TextLayer {
+  constructor(parent) {
+    this.canvas = document.createElement('canvas');
+    this.canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;image-rendering:pixelated';
+    parent.appendChild(this.canvas);
+    this.ctx = this.canvas.getContext('2d');
+    this.ctx.imageSmoothingEnabled = false;
+    this.kx = this.ky = 3; this.dpr = 1;
+  }
+  // w, h: the screen in CSS px; LW, LH: the art canvas in art px (stretched over the same screen)
+  // The layer's own pixels: as many as the screen's up to 2 per CSS px; past that (a 3x phone) a whole number of screen
+  // pixels each, so the glyphs stay crisp: 1.5 per CSS px on a 3x phone, each 2x2 screen px. It's redrawn every frame,
+  // and a 3x phone's full resolution is four times the pixels to clear and hand to the compositor for no gain at these sizes.
+  resize(w, h, LW, LH) {
+    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    this.dpr = dpr / Math.ceil(dpr / 2);   // (layer px per CSS px)
+    this.dirty = null;   // (a resize clears the canvas)
+    this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
+    this.ctx.imageSmoothingEnabled = false;
+    this.kx = this.canvas.width / LW; this.ky = this.canvas.height / LH;   // device px per art px
+  }
+  // only what was drawn last frame is cleared (the box round it all): most of the screen has no text on it
+  clear() {
+    const d = this.dirty; if (!d) return;
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.globalAlpha = 1;
+    this.ctx.clearRect(d[0], d[1], d[2] - d[0], d[3] - d[1]);
+    this.dirty = null;
+  }
+  mark(x0, y0, x1, y1) {
+    const d = this.dirty;
+    if (!d) this.dirty = [x0, y0, x1, y1];
+    else { if (x0 < d[0]) d[0] = x0; if (y0 < d[1]) d[1] = y0; if (x1 > d[2]) d[2] = x1; if (y1 > d[3]) d[3] = y1; }
+  }
+  sc(size) { return Math.max(1, Math.round(size * this.dpr)); }   // device px per glyph pixel (whole, so the glyphs stay crisp)
+  // a string's box in art px at a size: [width, height] (the height counts the drop shadow)
+  box(s, size) { const sc = this.sc(size), n = clean(s).length; return [n ? (n * 4 - 1) * sc / this.kx : 0, 6 * sc / this.ky]; }
+  // x, y in screen art px (y the top); align as canvasText; bg: a plate behind it (colour, alpha)
+  text(s, x, y, size, col, align = 'left', alpha = 1, bg = null) {
+    s = clean(s); if (!s) return;
+    const sc = this.sc(size), w = s.length * 4 * sc - sc, c = this.ctx;
+    const X = Math.round(x * this.kx - (align === 'center' ? w / 2 : align === 'right' ? w : 0)), Y = Math.round(y * this.ky);
+    this.mark(X - 2 * sc, Y - sc, X + w + 2 * sc, Y + 6 * sc);
+    if (bg) { c.globalAlpha = alpha * bg[1]; c.fillStyle = bg[0]; c.fillRect(X - 2 * sc, Y - sc, w + 4 * sc, 7 * sc); }
+    c.globalAlpha = alpha;
+    c.drawImage(textPic(s, sc, '#000'), X + sc, Y + sc);
+    c.drawImage(textPic(s, sc, col), X, Y);
+    c.globalAlpha = 1;
+  }
+}
+
+// World labels (in screen art px), laid out once a frame on the text layer, most important first (pri), each kept
+// inside the view (x0..x1, y0..y1); one that would land on another already placed tries a row up, then a row down, and
+// otherwise isn't drawn this frame. labels: [x (center), y (top), text, color, pri, once]
 // once: a key; only the first (most important) label with it is drawn.
-// blocks: rects [x, y, w, h] no label may cover (the HUD, edge markers, rigs' health bars). A label whose place is
-// well outside the view (behind the thumb sticks, say) isn't pulled in: it would point at the wrong thing.
-export function layText(c, labels, x0, y0, x1, y1, blocks = []) {
+// blocks: rects [x, y, w, h] no label may cover (the HUD, edge markers, rigs' health bars, the target's brackets).
+// A label whose place is well outside the view (behind the thumb sticks, say) isn't pulled in: it would point at the
+// wrong thing. Labels under QUIET (places, crate hints, far sentries) are drawn SMALL and dimmer, and only the
+// QUIET_MAX most important of them a frame: rigs, threats and what you're doing stay loud, the scenery a whisper.
+const QUIET = 50, QUIET_MAX = 3;
+export function layText(T, labels, x0, y0, x1, y1, blocks = []) {
   labels.sort((a, b) => b[4] - a[4]);
   const placed = [...blocks], seen = new Set();
-  for (const [x, y, s, col, , once] of labels) {
+  let quiet = 0;
+  for (const [x, y, s, col, pri, once] of labels) {
     if (y < y0 - 6 || y > y1 + 2 || x < x0 - 6 || x > x1 + 6) continue;
     if (once && seen.has(once)) continue;
-    const w = clean(s).length * 4 + 1, h = 7;
-    const lx = Math.max(x0 + 1, Math.min(x1 - w - 1, Math.round(x - w / 2)));
-    for (const dy of [0, -7, 7]) {
+    const low = pri < QUIET;
+    if (low && quiet >= QUIET_MAX) break;   // (sorted: everything after is quieter still)
+    const size = low ? TXT.SMALL : TXT.MID, [w, h] = T.box(s, size);
+    if (!w) continue;
+    const lx = Math.max(x0 + 1, Math.min(x1 - w - 1, x - w / 2));
+    for (const dy of [0, -h - 1, h + 1]) {
       const ly = Math.max(y0 + 1, Math.min(y1 - h - 1, y + dy));
       if (placed.some(r => lx < r[0] + r[2] && r[0] < lx + w && ly < r[1] + r[3] && r[1] < ly + h)) continue;
       placed.push([lx, ly, w, h]);
-      canvasText(c, s, lx + 1, ly + 1, 1, col);
+      if (low) quiet++;
+      T.text(s, lx, ly, size, col, 'left', low ? 0.75 : 1);
       if (once) seen.add(once);
       break;
     }
