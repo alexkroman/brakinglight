@@ -468,7 +468,9 @@ const autoTier = () => (plate >= 6 || archive.length >= 16 ? 2 : plate >= 2 || a
 // the Warden's missions are only on offer while it's in the city (the server holds to that too); wback: when it's back
 const wardenOut = () => !(room && room.state) || !!room.state.wup;
 const doable = j => !S.needsWarden(j) || wardenOut();
+let testJob = null;   // (a test's pick: brakinglight.missionType steers the launch to a type the offers don't have)
 const job = () => {
+  if (testJob && doable(testJob)) return testJob;
   const ls = S.bountiesOn(deal + jobsOf, side), steps = S.contractsOn(side, cprog, archive.length).filter(x => x.step && !x.locked).map(x => x.step);
   return S.autoPick([...ls, ...steps].filter(doable), autoType, autoTier()) || ls.find(doable) || ls[0];
 };
@@ -3165,4 +3167,27 @@ setInterval(() => {
 // for tests and the console: the room, which drone is yours, and where you're aiming
 window.brakinglight = { pickBuild: id => pickBuild(id), get build() { return build; }, get scene() { return battle; }, get room() { return room; }, get me() { return me; }, get watch() { return watchId; }, next: nextWatch, launch: () => launch(), get aim() { return aimA; }, setAim(a) { mouseAim = false; mousePos.has = false; aimA = a; },   // play tests hold the aim stick this way (the gun fires on a lock, as for anyone)
    get predict() { return predict; }, corrections,
+  // play tests: steer AUTO to a mission type (it takes the next type after the last one launched), and read the mission
+  // you're on with the marks its edge markers point at (what a person sees, no more)
+  // (tests: the launch takes a mission of type t: from the offers when one's there, else (k) any contract step of that
+  // type the side can take, as if its chain were that far along (the server takes any step; a bounty only while it's
+  // on offer); null clears it. Answers { id, type, offered })
+  missionType(t, k = 0) {
+    testJob = null; const T = S.MISSION_TYPES, i = T.indexOf(t);
+    if (i >= 0) {
+      setAutoType(T[(i + T.length - 1) % T.length]);
+      if (S.typeOf(job()) !== t) {
+        const pool = S.CONTRACT_STEPS.filter(x => S.forSide(x, side)).filter(x => S.typeOf(x) === t && doable(x));
+        testJob = pool.length ? pool[k % pool.length] : null;
+      }
+    }
+    renderBuilds(); const j = job(); if (room) room.send('job', { id: j.id });
+    return j ? { id: j.id, type: S.typeOf(j), offered: !testJob } : null;
+  },
+  get mission() {
+    const st = room && room.state, self = st && st.players && st.players.get(String(me)), j = launchedJob;
+    if (!j || !self) return null;
+    return { id: j.id, type: j.type, goal: j.goal, at: j.at || '', cargo: j.cargo || '', n: j.n || 1, keep: j.keep || 0, r: j.r || 0, clean: !!j.clean, desc: j.desc || '', done: jobDone,
+      marks: self.s === 'in' ? contractMarks(st, self).map(m => ({ k: m.k, x: m.x, y: m.y, n: m.n, on: !!m.on })) : [] };
+  },
   get sticks() { const at = sticks && sticks.at; return at ? { r: STICK_R, move: { x: at.lx, y: at.y }, aim: { x: at.rx, y: at.y } } : null; } };
