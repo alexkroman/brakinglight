@@ -305,7 +305,8 @@ async function phone(browser, n, results, crews) {
     });
     return { pads: [...st.pads].map(d => ({ x: d.x, y: d.y, open: d.open, call: d.call, in: d.in, out: d.out })), goals, took,
       kit: kit.filter(Boolean).join('+') + (me.mods ? `(${me.mods})` : ''), s: me.s, hp: me.hp, ar: me.ar, kills: me.kills, salvage: me.salvage,
-      relics: me.relics, cores: me.cores, ext: me.ext, t: st.t, ...(me.s === 'in' && brakinglight.selfAt || { x: me.x, y: me.y }), sx: me.x, sy: me.y,   // (steered by where its rig is drawn, as a person steers) up, foes, sentries: st.sentries.size, build: me.build, side: me.side,
+      relics: me.relics, cores: me.cores, ext: me.ext, t: st.t, ...(me.s === 'in' && brakinglight.selfAt || { x: me.x, y: me.y }), sx: me.x, sy: me.y,   // (x, y: where its rig is drawn, as a person steers by)
+      up, foes, sentries: st.sentries.size, build: me.build, side: me.side,
       killer: me.killer, stash: +localStorage.rstash || 0, bank: JSON.parse(localStorage.rarchive || '[]').length, perf: brakinglight.perf || null,
       shots: pt.shots, aimOn: pt.aimOn, ticks: pt.ticks, last: pt.last, jobs: pt.jobs, jobPay: pt.jobPay,
       mission: brakinglight.mission, cargo: me.cargo ? me.cargo.split(',').filter(Boolean) : [], cp: me.cp, cn: me.cn, wup: st.wup, wx: st.wx, wy: st.wy,
@@ -590,11 +591,13 @@ async function phone(browser, n, results, crews) {
           if (!rs.length) continue;
           const pings = rs.map(r => r.perf && r.perf.ping).filter(v => v != null), c95 = rs.map(r => r.corr && r.corr.p95).filter(v => v != null);
           console.log(`  ${nm.padEnd(10)} ${rs.length} run(s)  extracted ${share(rs.filter(r => r.how === 'extracted').length, rs.length)}  median life ${fmt(med(rs.map(r => r.life)))}  aiming ${Math.round(med(rs.map(r => r.aim)))}%`
-            + `  ping ${pings.length ? Math.round(med(pings)) : '-'} ms  rubber-band p95 ${c95.length ? med(c95).toFixed(1) : '-'}  link drops ${rs.reduce((a, r) => a + r.link.drops, 0)}, joined again ${rs.reduce((a, r) => a + r.link.rejoins, 0)}`);
+            + `  ping ${pings.length ? Math.round(med(pings)) : '-'} ms  rubber-band p95 ${c95.length ? med(c95).toFixed(1) : '-'}, worst ${rs.some(r => r.corr) ? Math.round(Math.max(...rs.map(r => r.corr ? r.corr.max : 0))) : '-'}  link drops ${rs.reduce((a, r) => a + r.link.drops, 0)}, joined again ${rs.reduce((a, r) => a + r.link.rejoins, 0)}`);
         }
       }
       if (CUT) {
         const cs = results.filter(r => r.cut), back = cs.filter(r => r.cut.back !== null);
+        const snaps = cs.map(r => r.corr ? r.corr.max : 0);
+        console.log(`  cuts: ${cs.length}, worst snap-back ${snaps.length ? Math.round(Math.max(...snaps)) : '-'} (median of runs ${snaps.length ? Math.round(med(snaps)) : '-'})`);
         console.log(`  cuts: ${cs.length}, SIGNAL LOST shown ${share(cs.filter(r => r.cut.down !== null).length, cs.length)}, back ${share(back.length, cs.length)} (same rig ${back.filter(r => r.cut.same).length}, joined again ${back.filter(r => !r.cut.same).length}; median ${back.length ? (med(back.map(r => r.cut.back - r.cut.at))).toFixed(1) : '-'}s after the cut)`);
       }
       if (SHOP) {
