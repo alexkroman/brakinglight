@@ -592,18 +592,6 @@ function renderBuilds() {
   const jobWhere = j => (j && j.goal === 'escort' && j.at === 'hauler' ? 'WHERE: IT SETS OUT FROM THE EAST OR WEST EDGE. FOLLOW THE BLUE MARKER, WAIT IN THE RING, STAY BY IT' : '');
   const tierTag = b => { const t = S.TIERS[b.tier] || S.TIERS[0]; return html`<span class="tier"><span class="t${b.tier}">${t.name} +${b.pay}${t.cores ? ` +${t.cores}C` : ''}</span>${t.relic ? html`<span class="relic-tag">+RELIC</span>` : nothing}</span>`; };
   render(html`
-    ${hasStash || carry ? html`<div class="carry ${hasStash && !stashOn ? 'off' : ''}">
-      ${hasStash ? html`
-        <div class="crow">
-          <span class="what"><b>YOUR GEAR:</b> ${stashLoadoutNames()}${stashOn ? nothing : html`<i>STAYS IN THE LOCKER</i>`}</span>
-          ${stashOn ? html`<i class="warn">LOST IF DOWNED</i>` : nothing}
-          <button class="mode ${stashOn ? 'on' : ''}" @pointerdown=${tap(() => setUseStash(true))}>BRING IT</button>
-          <button class="mode ${!stashOn ? 'on' : ''}" @pointerdown=${tap(() => setUseStash(false))}>LEAVE IT</button>
-        </div>
-      ` : html`
-        <span class="what"><b>KEEPING GUN MODS:</b> ${carryNames()}<i>FREE</i></span>
-      `}
-    </div>` : nothing}
     ${card ? html`<div class="story">
       <b>${card.title}</b>
       ${card.lines.map(l => html`<p>${l}</p>`)}
@@ -624,7 +612,7 @@ function renderBuilds() {
     <div class="mission">
       <div class="lo-info"><b>${jobLine(pickedJob)}</b><span class="mission-sub">${tierTag(pickedJob)}${pickedJob.contract ? html`<i>${pickedJob.cname} · ${pickedJob.giver}</i>` : nothing}</span>${jobWhere(pickedJob) ? html`<span class="mission-where">${jobWhere(pickedJob)}</span>` : nothing}</div>
     </div>
-    <button class="launch" @pointerdown=${tap(launch)}>${launching ? 'LAUNCHING...' : 'LAUNCH'}<span>${sideLabel(side)} · ${cur.name}${curCost ? ` · ${curCostTxt}` : ''} · ${carry ? 'CARRYING: ' + carryNames() : buildDesc(cur)}</span></button>
+    <button class="launch" @pointerdown=${tap(launch)}>${launching ? 'LAUNCHING...' : 'LAUNCH'}<span>${sideLabel(side)} · ${cur.name}${curCost ? ` · ${curCostTxt}` : ''} · ${stashOn ? `YOUR GEAR (LOST IF DOWNED): ${stashLoadoutNames()}` : carry ? 'CARRYING: ' + carryNames() : buildDesc(cur)}</span></button>
     <div class="trio ${veteran ? '' : 'solo'}">
       ${veteran ? html`
         <button class="ws-btn ${upReady || nUps || nCraft ? 'hot' : ''}" @pointerdown=${tap(() => openWorkshop('ready'))}><b>WORKSHOP</b><span>${wsSub}</span></button>
@@ -3014,35 +3002,77 @@ addEventListener('keydown', e => {
 // ---------- joining: straight into the world on load, watching it from the launch screen; Colyseus keeps the state in sync ----------
 let battle = null, sticks = null;
 let heard = performance.now(), linkDown = false, updating = false;
+// Joining the world, and joining again: the page never reloads to get back in. A reload with no signal leaves the
+// browser's own error page, which only a person can get past; so it's kept for a deploy (new code to load), and only
+// once the server answers.
+let client = null, rejoining = false;
+const pause = ms => new Promise(ok => setTimeout(ok, ms));
+async function reloadWhenUp() {
+  for (;;) {
+    try {
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000);
+      const res = await fetch(location.pathname, { cache: 'no-store', signal: ac.signal }); clearTimeout(t);
+      if (res.ok) { location.reload(); return; }
+    } catch {}
+    await pause(2000);
+  }
+}
+function joinOptions() {
+  let anon = '', first = '';   // for the play log: a random id made up on this phone and the day it first played, nothing else
+  try { anon = localStorage.ranon || (localStorage.ranon = Math.random().toString(36).slice(2, 14).padEnd(10, '0')); first = localStorage.rfirst || (localStorage.rfirst = today()); } catch {}
+  const ac = activeCarry();
+  // your picks come with you, in case you drop straight in
+  return { name: pilotName(), build, side, job: job().id, have: archive, plate, bench, carry: ac.kit, carryTiers: ac.tiers, mods: modPick, rigMods: activeRigMods, anon, first, touch: TOUCH, crew: crewCode };
+}
+// tries until it's in (a full world says so, and waits its turn)
+let fullNote = null;
+const JOIN_MS = 10000;
+async function joinWorld() {
+  for (let n = 0; ; n++) {
+    try {
+      // (with no signal a join can hang with no end: one that takes too long is given up, and if it gets in late, left)
+      let late = false;
+      const go = client.joinOrCreate('world', joinOptions());
+      go.then(r2 => { if (late) r2.leave(); }, () => {});
+      const r = await Promise.race([go, pause(JOIN_MS).then(() => { late = true; throw new Error('join timed out'); })]);
+      if (fullNote) { fullNote.remove(); fullNote = null; }
+      return r;
+    } catch (e) {
+      console.error(e);
+      const full = /FULL/.test(e && e.message);
+      if (full && !fullNote) {
+        fullNote = document.createElement('div'); fullNote.textContent = 'THE CITY IS FULL. TRYING AGAIN...';
+        fullNote.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#e8d8a8;font:16px monospace;text-align:center;padding:24px;z-index:9';
+        document.body.appendChild(fullNote);
+      }
+      await pause(full ? 8000 : Math.min(4000, 1000 + 500 * n));
+    }
+  }
+}
+async function rejoin() {
+  if (rejoining) return;
+  rejoining = true; linkDown = true;
+  const r = await joinWorld();
+  myDrone = null;   // (your drone's prediction starts over against the new room)
+  wireRoom(r);
+  linkDown = false; heard = performance.now(); rejoining = false;
+}
 addEventListener('pointerdown', () => ZZFX.audioContext.resume(), { once: true });   // sound can start at the first tap
 (async () => {
-  const name = pilotName();
   battle = new Battle();
   sticks = new Sticks();
-  try {
-    const client = new Client(location.origin);
-    let anon = '', first = '';   // for the play log: a random id made up on this phone and the day it first played, nothing else
-    try { anon = localStorage.ranon || (localStorage.ranon = Math.random().toString(36).slice(2, 14).padEnd(10, '0')); first = localStorage.rfirst || (localStorage.rfirst = today()); } catch {}
-    const ac = activeCarry();
-    // your picks come with you, in case you drop straight in
-    room = await client.joinOrCreate('world', { name, build, side, job: job().id, have: archive, plate, bench, carry: ac.kit, carryTiers: ac.tiers, mods: modPick, rigMods: activeRigMods, anon, first, touch: TOUCH, crew: crewCode });
-    startPrediction();
-  } catch (e) {
-    console.error(e);
-    if (/FULL/.test(e && e.message)) {   // the world is full: wait, then try again by itself
-      const d = document.createElement('div'); d.textContent = 'THE CITY IS FULL. TRYING AGAIN...';
-      d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#e8d8a8;font:16px monospace;text-align:center;padding:24px;z-index:9';
-      document.body.appendChild(d);
-      setTimeout(() => location.reload(), 8000); return;
-    }
-    setTimeout(() => location.reload(), 2000); return;
-  }
+  client = new Client(location.origin);
+  wireRoom(await joinWorld());
+})();
+function wireRoom(r) {
+  room = r;
+  startPrediction();
   const scene = () => battle;
   room.onMessage('you', d => { me = d.id; });
   room.onMessage('watch', d => { watchId = d.id; watchRival = !!d.rival; renderBuilds(); });
   // a deploy: your run plays on, then the room sends 'move' and the phone rejoins the new server by itself
   room.onMessage('update', () => { updating = true; });
-  room.onMessage('move', () => { leaving = true; location.reload(); });
+  room.onMessage('move', () => { leaving = true; reloadWhenUp(); });
   pickBuild(build); pickSide(side);   // tell the room the build and side you picked last time
   let wupOf = true;
   let wallsOf = -1;   // the city comes with the state (once: it's the same city for as long as the server runs)
@@ -3056,21 +3086,21 @@ addEventListener('pointerdown', () => ZZFX.audioContext.resume(), { once: true }
     buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws;
   });
   room.onMessage('ev', evs => { const s = scene(); if (s && s.U) s.onEvents(evs); });
-  // you left (or the connection couldn't be got back): straight back to the join screen, once there's a network to load it from
-  room.onLeave(() => {
-    setTimeout(() => { if (navigator.onLine === false) addEventListener('online', () => location.reload(), { once: true }); else location.reload(); }, leaving ? 0 : updating ? 1500 : 1000);
-  });
+  // the room's gone (the seat wasn't got back in time, or the server went): a deploy loads the new page once the server
+  // answers; anything else joins the world again from here, without a reload
+  room.onLeave(() => { if (r !== room) return; if (leaving || updating) reloadWhenUp(); else rejoin(); });
   // the connection dropped (the phone put away, a tunnel): the SDK tries again for about as long as the server keeps
   // your rig (RECONNECT in server.js), and the feed shows the signal lost meanwhile. If it can't, onLeave above.
   // Retries are cheap and quick (at most 2s apart) so you're back as soon as there's signal; a stuck attempt is cut
   // short by the watchdog below, and there are enough of them to outlast a long tunnel: once the signal's back the
-  // server either takes the rig back or says it's gone (and onLeave goes back to the join screen, online)
+  // server either takes the rig back or says it's gone (and onLeave joins the world again)
   room.reconnection.maxRetries = 300;
   room.reconnection.maxDelay = 2000;
+  room.reconnection.minUptime = 0;   // (a drop soon after getting back is still a drop to come back from, not the end)
   room.onDrop(() => { linkDown = true; });
   room.onReconnect(() => { linkDown = false; heard = performance.now(); });
   room.onStateChange(() => { heard = performance.now(); });
-})();
+}
 
 // iOS freezes a page that's put away, and it can come back to a connection that's dead without having said so:
 // nothing arrives and nothing works. While the page shows, the room is pinged every second; with no answer for a few
