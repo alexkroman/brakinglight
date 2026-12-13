@@ -683,8 +683,11 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const padCount = () => Math.max(4, Math.round(size * size / PADS.area));
   // where it goes: kept apart from the other pads and, once there are rigs in the field, between them (the open spot
   // with the most rigs in reach, none of them on top of it), so a lift is somewhere rigs can get to, and meet at
+  // (none out at the city's edge: no farther than 80% of the way there, and the first ones, with no rigs to be between,
+  // the roomiest of the tries, the edge counting as a neighbour, so they're scattered over the middle too)
   function placePad(i, first) {
-    const n = padCount(), apart = size / Math.sqrt(n) * 0.6, lim = half * 0.92, PP = T.PAD_PLACE;
+    const n = padCount(), apart = size / Math.sqrt(n) * 0.6, lim = half * 0.8, PP = T.PAD_PLACE;
+    const room = s => Math.min(1.2 * (half - Math.max(Math.abs(s.x), Math.abs(s.y))), ...pads.filter((d, j) => d && j !== i).map(d => dist(d, s)));
     const field = first ? [] : raiders();
     const pull = s => {
       let v = 0;
@@ -696,7 +699,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       const s = freeSpot(rand(-lim, lim), rand(-lim, lim), PAD_R);
       any ||= s;
       if (!pads.every((d, j) => !d || j === i || dist(d, s) > apart)) continue;
-      if (!field.length) { spot = s; break; }
+      if (!field.length) { const v = room(s); if (v > best) { best = v; spot = s; } continue; }
       const v = pull(s); if (v > best) { best = v; spot = s; }
     }
     spot ||= any;

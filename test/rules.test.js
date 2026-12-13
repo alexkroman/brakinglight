@@ -1276,7 +1276,7 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
   // shot during its wind-up: no flare
   g.time += F.every + 1; g.sentries = [t]; place(t, 0, 0, 0);
   A.kit.weapon = 'rail'; A.ammo = 99; A.aimA = Math.PI;
-  const shot = watch(F.charge + 0.5, () => { A.trig = t.act === 'flare'; A.aimA = Math.PI; });
+  const shot = watch(F.charge + 0.5, () => { A.trig = t.act === 'flare'; A.aimA = Math.atan2(t.y - A.y, t.x - A.x); });   // (aimed at it: it may step off its spot before it winds up)
   A.trig = false;
   ok(shot.some(e => e.sub === 0) && shot.some(e => e.sub === 3) && !shot.some(e => e.sub === 1), `hurt enough while it winds up, the flare never goes up (${shot.map(e => e.sub).join(' ')})`);
 }
