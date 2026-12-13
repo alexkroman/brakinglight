@@ -78,13 +78,29 @@ export class TextLayer {
     this.kx = this.ky = 3; this.dpr = 1;
   }
   // w, h: the screen in CSS px; LW, LH: the art canvas in art px (stretched over the same screen)
+  // The layer's own pixels: as many as the screen's up to 2 per CSS px; past that (a 3x phone) a whole number of screen
+  // pixels each, so the glyphs stay crisp: 1.5 per CSS px on a 3x phone, each 2x2 screen px. It's redrawn every frame,
+  // and a 3x phone's full resolution is four times the pixels to clear and hand to the compositor for no gain at these sizes.
   resize(w, h, LW, LH) {
-    this.dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    this.dpr = dpr / Math.ceil(dpr / 2);   // (layer px per CSS px)
+    this.dirty = null;   // (a resize clears the canvas)
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
     this.ctx.imageSmoothingEnabled = false;
     this.kx = this.canvas.width / LW; this.ky = this.canvas.height / LH;   // device px per art px
   }
-  clear() { this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.globalAlpha = 1; this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height); }
+  // only what was drawn last frame is cleared (the box round it all): most of the screen has no text on it
+  clear() {
+    const d = this.dirty; if (!d) return;
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.globalAlpha = 1;
+    this.ctx.clearRect(d[0], d[1], d[2] - d[0], d[3] - d[1]);
+    this.dirty = null;
+  }
+  mark(x0, y0, x1, y1) {
+    const d = this.dirty;
+    if (!d) this.dirty = [x0, y0, x1, y1];
+    else { if (x0 < d[0]) d[0] = x0; if (y0 < d[1]) d[1] = y0; if (x1 > d[2]) d[2] = x1; if (y1 > d[3]) d[3] = y1; }
+  }
   sc(size) { return Math.max(1, Math.round(size * this.dpr)); }   // device px per glyph pixel (whole, so the glyphs stay crisp)
   // a string's box in art px at a size: [width, height] (the height counts the drop shadow)
   box(s, size) { const sc = this.sc(size), n = clean(s).length; return [n ? (n * 4 - 1) * sc / this.kx : 0, 6 * sc / this.ky]; }
@@ -93,6 +109,7 @@ export class TextLayer {
     s = clean(s); if (!s) return;
     const sc = this.sc(size), w = s.length * 4 * sc - sc, c = this.ctx;
     const X = Math.round(x * this.kx - (align === 'center' ? w / 2 : align === 'right' ? w : 0)), Y = Math.round(y * this.ky);
+    this.mark(X - 2 * sc, Y - sc, X + w + 2 * sc, Y + 6 * sc);
     if (bg) { c.globalAlpha = alpha * bg[1]; c.fillStyle = bg[0]; c.fillRect(X - 2 * sc, Y - sc, w + 4 * sc, 7 * sc); }
     c.globalAlpha = alpha;
     c.drawImage(textPic(s, sc, '#000'), X + sc, Y + sc);
