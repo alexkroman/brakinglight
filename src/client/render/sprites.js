@@ -22,7 +22,8 @@ const mix = (h1, h2, t) => {
   const a = hex(h1), b = hex(h2), f = s => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t);
   return '#' + ((f(16) << 16) | (f(8) << 8) | f(0)).toString(16).padStart(6, '0');
 };
-const white = rows => Object.fromEntries([...new Set(rows.join(''))].filter(c => c !== '.').map(c => [c, '#fff']));
+// a hit flash: everything goes white but the outline, so the silhouette still reads on pale ground
+const white = rows => Object.fromEntries([...new Set(rows.join(''))].filter(c => c !== '.').map(c => [c, c === 'k' ? '#0d0b09' : '#fff']));
 
 const RAIDER = ['....kkk....', '...kaaak...', '..kaAeeek..', '...kAAAk...', '..kkkakkk..', 'kssaaaaassk', 'ksAaacaaAsk', '.kkAaaaAkk.', '...kAsAk...'];
 const RLEGS = [
@@ -45,7 +46,9 @@ for (const visitor of [false, true]) for (const back of [false, true]) for (let 
 
 export const SHAKE = { pistol: 2, rifle: 1.5, scatter: 4, rail: 5, smg: 1, bouncer: 2, frag: 6, nailer: 3, seal_carbine: 3 };
 export const SND = { seal_carbine: 'seal' };
-for (const [k, g] of Object.entries(GEAR)) if (g.like && g.slot === 'weapon') { SHAKE[k] ??= SHAKE[g.like]; SND[k] = 'v' + g.like; }
+// how far a rig's held gun reaches past its hand, in px: a pistol stays short, the rail lance sticks out
+export const GUN_LEN = { pistol: 5, smg: 6, bouncer: 6, rifle: 7, nailer: 7, scatter: 7, frag: 7, rail: 9, seal_carbine: 7 };
+for (const [k, g] of Object.entries(GEAR)) if (g.like && g.slot === 'weapon') { SHAKE[k] ??= SHAKE[g.like]; GUN_LEN[k] ??= GUN_LEN[g.like]; SND[k] = 'v' + g.like; }
 
 export function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
   const v = (visitor ? 'v' : '') + (back ? 'b' : ''), rows = RROWS[v + frame];
@@ -59,36 +62,56 @@ export function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
 }
 
 // the Seal's kinds, each its own shape so you know what you're up against: a watcher (the sentry), a low hound, a tall
-// lancer with its long barrel, a squat mortar with its tube
+// lancer with its long barrel, a squat mortar with its tube. Frame 1 is its stride (the legs swapped), shown while it walks
 const SENTRY_ROWS = {
   watcher: ['..kkkkk..', '.kyykyyk.', 'kyyLELyyk', 'kkkLELkkk', 'kbbbbbbbk', '.kbkbkbk.', '..k...k..'],
-  hound: ['.kkkkkkk.', 'kyyLELyyk', 'kbbbbbbbk', 'k.k...k.k'],
+  hound: ['..kkkkkkk..', '.kyyLELyyk.', 'kyybbbbbyyk', 'kbbbbbbbbbk', '.kbk...kbk.'],
   lancer: ['...kkk...', '..kyyyk..', '..kLELk..', '..kLELk..', '..kbbbk..', '.kkbbbkk.', '.kbbybbk.', '..k...k..', '..k...k..'],
   mortar: ['....kk.....', '...kyyk....', '...kyyk....', '.kkkkkkkkk.', 'kyyyLELyyyk', 'kbbbLELbbbk', 'kbbbbbbbbbk', '.kbk...kbk.'],
 };
+const SENTRY_STRIDE = { watcher: ['...k.k...'], hound: ['..kbk.kbk..'], lancer: ['.k.....k.', '.k.....k.'], mortar: ['..kbk.kbk..'] };
+const stride = (rows, legs) => [...rows.slice(0, rows.length - legs.length), ...legs];
 const SENTRY_TINT = { watcher: ['#e8b830', '#3a3530'], hound: ['#d86a2a', '#3a2820'], lancer: ['#c8d0dc', '#2c3038'], mortar: ['#8a9a4a', '#33361f'] };
-export const sentrySpr = (on, hurt, kind = 'watcher') => sprite(
-  'sentry' + kind + (hurt ? 'h' : on ? 'o' : 'i'),
-  SENTRY_ROWS[kind] || SENTRY_ROWS.watcher,
-  hurt ? { k: '#ffffff', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
-    : { k: '#0d0b09', y: (SENTRY_TINT[kind] || SENTRY_TINT.watcher)[0], b: (SENTRY_TINT[kind] || SENTRY_TINT.watcher)[1], L: '#5a1a10', E: on ? '#ff3a2a' : '#ff9f1c' },
-);
+export const sentrySpr = (on, hurt, kind = 'watcher', frame = 0) => {
+  if (!SENTRY_ROWS[kind]) kind = 'watcher';
+  const tint = SENTRY_TINT[kind];
+  return sprite(
+    'sentry' + kind + (hurt ? 'h' : on ? 'o' : 'i') + (frame ? 's' : ''),
+    frame ? stride(SENTRY_ROWS[kind], SENTRY_STRIDE[kind]) : SENTRY_ROWS[kind],
+    hurt ? { k: '#0d0b09', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
+      : { k: '#0d0b09', y: tint[0], b: tint[1], L: '#5a1a10', E: on ? '#ff3a2a' : '#ff9f1c' },
+  );
+};
 
 const WARDEN_ROWS = ['...kkkkkkk...', '.kkyykkkyykk.', 'kyybbLLLbbbyk', 'kykLLEEELkykk', 'kkybbLLLbbkyk', 'kkbbbbbbbbbkk', '.kbykbbbkbyk.', '.kk.kbbbk.kk.', '....k...k....'];
-export const wardenSpr = (on, hurt) => sprite(
-  'warden' + (hurt ? 'h' : on ? 'o' : 'i'),
-  WARDEN_ROWS,
-  hurt ? { k: '#ffffff', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
+const WARDEN_STRIDE = stride(WARDEN_ROWS, ['...k.....k...']);
+export const wardenSpr = (on, hurt, frame = 0) => sprite(
+  'warden' + (hurt ? 'h' : on ? 'o' : 'i') + (frame ? 's' : ''),
+  frame ? WARDEN_STRIDE : WARDEN_ROWS,
+  hurt ? { k: '#0d0b09', y: '#ffffff', b: '#ffffff', L: '#ffffff', E: '#ffffff' }
     : { k: '#0d0b09', y: '#ffbf3f', b: '#2c2824', L: '#6a120a', E: on ? '#ff2a1a' : '#ff7a2a' },
 );
 
 const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
-const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
+const CRATE_OPEN = ['.kkkkkkk.', '.kgggggk.', 'kkkkkkkkk', 'kdddddddk', 'kGGGGGGGk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];   // its lid tipped back, the inside empty
 export const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: '#141008', G: '#6e7a44', g: '#56603a', y: '#e8b830', d: '#1e1a12' });
 export const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: '#0a0e14', G: '#6a86a8', g: '#46607e', y: '#bfe8ff', d: '#121a24' });
 
+// each kind of gun has its own outline, so a drop on the ground says what it is before you read its name
+// (g: the body, G: its lit top edge, c: the gun's own colour); a Visitor gun uses the shape of the kind it's `like`
+const GUN_ROWS = {
+  pistol: ['kkkkkk.', 'kGGGGck', 'kggggkk', 'kgkkk..', 'kkk....'],
+  smg: ['kkkkkkkk.', 'kGGGGGGck', 'kgggggkk.', 'kgkkgk...', 'kkk.kk...'],
+  rifle: ['kk.kkkkkkkkk', 'kGkGGGGGGGck', 'kggggggggkkk', '.kkkgkkk....', '...kkk......'],
+  scatter: ['.kkkkkkkkk', 'kkGGGGGGGc', 'kgggggggck', 'kgkkkkkkk.', 'kkk.......'],
+  bouncer: ['...kkk....', 'kkkcGckkk.', 'kGGcccGGck', 'kgkkckkkk.', 'kkk.k.....'],
+  frag: ['.kkkkkkkkk', 'kkGcGGGcGk', 'kggcgggcgk', 'kkkckkkckk', '..kgk.....', '..kkk.....'],
+  nailer: ['..kcccc...', 'kkkkkkkkk.', 'kGGGGGGGck', 'kggggggkk.', 'kgkkkkk...', 'kkk.......'],
+  rail: ['kk.kkkkkkkkkk', 'kGkGGGGGGGGGk', 'kgkgcccccccc.', 'kgggGGGGGGGGk', '.kkkgkkkkkkkk', '...kkk.......'],
+};
+
 export const ITEMS = {
-  r: () => sprite('relic', ['..w..', '.wbw.', 'wbBbw', '.wbw.', '..w..'], { w: '#f0f4ff', b: '#7fc8ff', B: '#ffffff' }),
+  r: () => sprite('relic', ['...k...', '..kwk..', '.kwbwk.', 'kwbBbwk', '.kwbwk.', '..kwk..', '...k...'], { k: '#0a141c', w: '#f0f4ff', b: '#7fc8ff', B: '#ffffff' }),
   s: () => sprite('salv', ['.kkk.', 'kyoyk', 'koyok', 'kyoyk', '.kkk.'], { k: '#141008', y: '#e8b830', o: '#a8641e' }),
   c: () => sprite('core', ['.kkk.', 'kcyck', 'kyWyk', 'kcyck', '.kkk.'], { k: '#0a141c', c: '#3ddbd9', y: '#ffd23f', W: '#ffffff' }),
   m: key => {
@@ -107,11 +130,12 @@ export const ITEMS = {
       return sprite('gg' + key, ['.kkkkk.', 'kycCcyk', 'kcCCCck', '.kdddk.', '..kkk..'], { k: '#0d0b09', y: '#e8b830', c, C: '#fff3cf', d });
     }
     if (g.make === 'visitor') {
-      if (g.slot === 'weapon') return sprite('gw' + key, ['.kkkkk..', 'kddcCck.', '.kkdckkk', '...kk...'], { k: '#0d0b09', d, c, C: '#ffffff' });
+      // a Visitor gun is grown, not built: its kind's shape, in its own colour with no grey metal
+      if (g.slot === 'weapon') return sprite('gw' + key, GUN_ROWS[g.like] || GUN_ROWS.pistol, { k: '#0d0b09', g: d, G: c, c: '#ffffff' });
       if (g.slot === 'armor') return sprite('ga' + key, ['.kkkkk.', 'kdcCcdk', 'kcdcdck', '.kcdck.', '..kkk..'], { k: '#0d0b09', c, C: '#ffffff', d });
       return sprite('gg' + key, ['.kkk.', 'kcCck', 'kcdck', '.kdk.', '..k..'], { k: '#0d0b09', c, C: '#ffffff', d });
     }
-    if (g.slot === 'weapon') return sprite('gw' + key, ['kkkkkkk.', 'kggggggk', 'kkcgkkk.', '..kk....'], { k: '#0d0b09', g: '#4a4744', c });
+    if (g.slot === 'weapon') return sprite('gw' + key, GUN_ROWS[key] || GUN_ROWS.pistol, { k: '#0d0b09', g: '#5a5754', G: '#8a8680', c });
     if (g.slot === 'armor') return sprite('ga' + key, ['kkkkkkk', 'kdcccdk', 'kdcccdk', '.kdcdk.', '..kdk..'], { k: '#0d0b09', c, d });
     return sprite('gg' + key, ['..k..', '.kkk.', 'kcCck', 'kdddk', '.kkk.'], { k: '#0d0b09', c, C: '#ffffff', d });
   },
@@ -131,7 +155,7 @@ export const haulerSpr = (water, hurt, flip) => sprite('haul' + water + hurt, [
   'kkkkkkkkkkkkkkkkk',
   '.kook....kook.ook',
   '..kk......kk...kk',
-], hurt ? { k: '#fff', w: '#fff', W: '#fff', T: '#fff', t: '#fff', o: '#fff' }
+], hurt ? { k: '#0d0b09', w: '#fff', W: '#fff', T: '#fff', t: '#fff', o: '#fff' }
   : { k: '#0d0b09', w: '#8a8070', W: '#c8bca0', T: water ? '#3a6a8a' : '#a8641e', t: water ? '#7fc8ff' : '#e8a040', o: '#4a4744' }, flip);
 export const relaySpr = on => sprite('relay' + on, ['..k..', '.kak.', '..k..', '.kAk.', '.kAk.', 'kkAkk', 'kAAAk', 'kkkkk'], { k: '#0d0b09', a: on ? '#7fe0ff' : '#5a6a74', A: '#767b84' });
 export const frameSpr = cords => sprite('frame' + Math.min(cords, 3), [

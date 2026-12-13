@@ -8,7 +8,7 @@ import nipplejs from 'nipplejs';
 import * as S from '../shared/sim.js';
 import * as L from '../shared/lore.js';   // the world's words, from LORE.md
 import { clean, canvasText, fade, layText, TextLayer, TXT } from './render/font.js';
-import { SHAKE, SND, raiderSpr, sentrySpr, wardenSpr, crateSpr, vaultSpr, ITEMS, haulerSpr, relaySpr, frameSpr, remnantSpr } from './render/sprites.js';
+import { SHAKE, SND, GUN_LEN, raiderSpr, sentrySpr, wardenSpr, crateSpr, vaultSpr, ITEMS, haulerSpr, relaySpr, frameSpr, remnantSpr } from './render/sprites.js';
 import { wallCanvas, groundCanvas } from './render/ruins.js';
 import { ZZFX, SFX, sfx } from './audio.js';
 const PX = 3;                                    // screen px per art pixel
@@ -1760,7 +1760,7 @@ class Battle {
     }
     // wall shadows
     c.globalAlpha = 0.3; c.fillStyle = '#000';
-    this.wallsIn(vx0, vy0, vx1, vy1, wl => c.fillRect(P(wl.x) + 2, P(wl.y) + 2, Math.round(wl.w / U), Math.round(wl.h / U)));
+    this.wallsIn(vx0, vy0, vx1, vy1, wl => { const o = this.wallPic(wl, U), sh = o.c.see ? 1 : Math.ceil(o.c.F / 2) + 1; c.fillRect(P(wl.x) + sh, P(wl.y) + 2, Math.round(wl.w / U), Math.round(wl.h / U)); });   // the taller it stands, the further its shadow falls
     c.globalAlpha = 1;
 
     // extraction pads
@@ -1903,16 +1903,17 @@ class Battle {
       const rk = heavy ? (shotAgo < 70 ? 3 : shotAgo < 140 ? 2 : shotAgo < 200 ? 1 : 0) : (shotAgo < 50 ? 2 : shotAgo < 100 ? 1 : 0);
       const hot = now - (this.heat[p.id] ?? -1e9), hotK = hot < 450 ? 1 - hot / 450 : 0;
       const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (ca < 0 ? -2 : 2) - Math.round(ca * rk), gy = Y - 3 - bob - Math.round(sa * rk);
+      const gl = (GUN_LEN[p.weapon] || 6) + 1;   // the muzzle, in px from the hand
       const drawGun = () => {
-        for (let i = 2; i < 8; i++) fillR(c, Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1, i === 7 ? ((GEAR[p.weapon] || {}).color || '#cccccc') : '#1e1c1a');
-        if (hotK > 0) for (let i = 5; i < 8; i++) fillR(c, Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1, hotK > 0.5 ? '#ffb030' : '#c04018', hotK * (i - 4) / 3);
+        for (let i = 2; i <= gl; i++) fillR(c, Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1, i === gl ? ((GEAR[p.weapon] || {}).color || '#cccccc') : '#1e1c1a');
+        if (hotK > 0) for (let i = gl - 2; i <= gl; i++) fillR(c, Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1, hotK > 0.5 ? '#ffb030' : '#c04018', hotK * (i - gl + 3) / 3);
         // the heavy guns wind up: as your next shot comes ready, two sparks close in on the muzzle
         if (p.id === me && heavy && cool > 0 && cool < 0.2 && !mag.rl) {
-          const fx = gx + ca * 9, fy = gy + sa * 9, r = 1 + cool * 25;
+          const fx = gx + ca * (gl + 2), fy = gy + sa * (gl + 2), r = 1 + cool * 25;
           for (const j of [-1, 1]) fillR(c, Math.round(fx - sa * j * r), Math.round(fy + ca * j * r), 1, 1, '#fff4c0', 1 - cool * 4);
         }
         if (shotAgo < 60) {
-          const fx = Math.round(gx + ca * 10), fy = Math.round(gy + sa * 10), big = p.weapon === 'scatter' || p.weapon === 'rail';
+          const fx = Math.round(gx + ca * (gl + 3)), fy = Math.round(gy + sa * (gl + 3)), big = p.weapon === 'scatter' || p.weapon === 'rail';
           for (const j of [-1, 0, 1]) fillR(c, Math.round(fx + Math.cos(aim + j * 0.6) * (big ? 4 : 3)), Math.round(fy + Math.sin(aim + j * 0.6) * (big ? 4 : 3)), 1, 1, '#ffb030');
           fillR(c, fx - 1, fy - 1, big ? 3 : 2, big ? 3 : 2, '#fff4c0');
         }
@@ -1921,12 +1922,15 @@ class Battle {
     }
     const sents = [];
     st.sentries.forEach((q, id) => {
-      const k = 's' + id, r = shown(q), s = this.seen[k] || (this.seen[k] = { rx: r.x, ry: r.y }); s.rx = r.x; s.ry = r.y;
+      const k = 's' + id, r = shown(q), s = this.seen[k] || (this.seen[k] = { rx: r.x, ry: r.y, mv: -1e9 });
+      if (Math.abs(r.x - s.rx) + Math.abs(r.y - s.ry) > 0.05) s.mv = now;   // walking: it strides
+      s.rx = r.x; s.ry = r.y;
+      const stride = now - s.mv < 150 ? Math.floor(now / 170) % 2 : 0;
       const o = (this.sobj ||= {})[k] || (this.sobj[k] = { id: k }); o.x = q.x; o.y = q.y; o.s = 'in'; o.a = q.a; o.ar = 0; sents.push(o);
       const sv = this.shoveAt(+id, now), X = Math.round(r.x / U) + (sv ? sv.x : 0), Y = Math.round(r.y / U) + (sv ? sv.y : 0), bob = Math.round(Math.sin(now / 300 + X) * 1), boss = !!q.e;
       fillR(c, X - (boss ? 6 : 4), Y + 3, boss ? 13 : 9, 2, '#000', 0.45);
       const hurt = q.hurt || now - (this.flashT[+id] ?? -1e9) < 90;
-      const spr = boss ? wardenSpr(q.on, hurt) : sentrySpr(q.on, hurt, S.SENTRY_KINDS[q.k] || 'watcher');
+      const spr = boss ? wardenSpr(q.on, hurt, stride) : sentrySpr(q.on, hurt, S.SENTRY_KINDS[q.k] || 'watcher', stride);
       put(r.y / U, () => (sv && sv.sq ? drawSquash : drawSpr)(spr, X, Y - 1 + bob));
     });
     sortables.sort((a, b) => a.y - b.y);

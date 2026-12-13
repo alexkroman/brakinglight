@@ -56,6 +56,9 @@ export function wallCanvas(w, U, districtOf) {
     const pick = r(), [base, seam, dk, lt, face] = pals[d === 'ruins' ? (pick < 0.6 ? 1 : 0) : d === 'downtown' ? (pick < 0.55 ? 0 : 2) : pick < 0.5 ? 0 : pick < 0.75 ? 1 : 2];
     px(0, 0, '#1c1916', W, H); px(1, 1, base, W - 2, H - 2);
     for (let x = ri(4, 9); x < W - 2; x += ri(8, 14)) px(x, 1, seam, 1, H - 2);
+    // a parapet round the roof, lit on its top and left and in shade on its bottom and right, so the block stands up
+    px(1, 1, lt, W - 2, 1); px(1, 1, lt, 1, H - 2); px(2, H - 2, face, W - 3, 1); px(W - 2, 2, face, 1, H - 3);
+    px(2, 2, dk, W - 4, 1); px(2, 2, dk, 1, H - 4);
     for (let i = 0; i < (W * H) / 60; i++) px(ri(1, W - 4), ri(1, H - 4), r() < 0.5 ? dk : lt, ri(1, 4), ri(1, 3));
     for (let i = 0; i < (W * H) / 260; i++) { const x = ri(2, W - 6), y = ri(2, H - 6); if (r() < 0.6) { px(x, y, '#1c1916', 4, 3); px(x, y, lt, 3, 2); px(x + 1, y, '#9a948a', 1, 1); } else { px(x, y, '#2a3440', ri(3, 6), 2); px(x + 1, y, '#5a6a78'); } }
     for (let i = 0; i < 2; i++) if (r() < 0.6) { const x = ri(2, W - 6), y = ri(2, H - 5); for (let k = 0; k < 8; k++) px(x + ri(0, 5), y + ri(0, 3), r() < 0.5 ? '#4e6a30' : '#5e7a38'); }
@@ -186,34 +189,68 @@ export function wallCanvas(w, U, districtOf) {
     for (let i = 0; i < (W * H) / 40; i++) px(ri(1, W - 1), ri(1, H - 1), ['#e8e0f0', '#f0d8a0', '#d86a6a'][ri(0, 3)]);
     for (let i = 0; i < W; i++) if (r() < 0.4) g.clearRect(i, 0, 1, 1);
     px(0, H, '#1c1916', W, F); px(1, H, '#8a8272', W - 2, F - 1); px(1, H, '#a8a090', W - 2, 1);
-  } else {
+  } else {   // a dead car from above: boot, back window, roof, windscreen, bonnet; its near side shows windows and wheels
     const horiz = W > H, L = horiz ? W : H, T = horiz ? H : W, at = (i, j, col, a = 1, b = 1) => (horiz ? px(i, j, col, a, b) : px(j, i, col, b, a));
-    const flip = r() < 0.5, x = i => (flip ? L - 1 - i : i), run = (i, n, j, m, col) => { for (let k = 0; k < n; k++) at(x(i + k), j, col, 1, m); };
-    const [base, light, dark] = [['#9a5a30', '#b06e40', '#6a3a1e'], ['#9a5a30', '#b06e40', '#6a3a1e'], ['#963a2e', '#b04e3e', '#62241c'], ['#b8b4a6', '#d4d0c2', '#7e7a6e'], ['#74787e', '#8e9298', '#4c5056']][Math.floor(r() * 5)];
-    const tl = Math.max(2, Math.round(L * 0.2));
-    for (const i of [Math.round(L * 0.1), L - Math.round(L * 0.1) - tl]) { run(i, tl, 0, 1, '#0c0a08'); run(i, tl, T - 1, 1, '#0c0a08'); }
-    run(0, L, 1, T - 2, base); run(0, L, 1, 1, light); if (T > 5) run(0, L, T - 2, 1, dark);
-    for (let i = 0; i < (W * H) / 30; i++) at(ri(0, L), ri(1, T - 1), r() < 0.6 ? '#5c3018' : dark);
-    const rw = Math.round(L * 0.22), ws = Math.round(L * 0.56), wsw = Math.max(1, Math.round(L * 0.12));
-    run(rw, Math.max(1, Math.round(L * 0.1)), 1, T - 2, '#232a32');
-    run(rw + Math.max(1, Math.round(L * 0.1)), ws - rw - Math.max(1, Math.round(L * 0.1)), 1, T - 2, light);
-    run(ws, wsw, 1, T - 2, '#9cc0d0'); if (T > 4) run(ws, 1, 1, 1, '#e4f2f8');
-    run(L - 1, 1, 1, 1, '#f0e6b0'); run(L - 1, 1, T - 2, 1, '#f0e6b0');
-    px(0, H, '#0c0a08', W, F); px(1, H, '#2a1e16', W - 2, F - 1);
+    const flip = r() < 0.5, x = i => (flip ? L - 1 - i : i), run = (i, n, j, m, col) => { for (let k = 0; k < n; k++) if (i + k > 0 && i + k < L - 1) at(x(i + k), j, col, 1, m); };
+    const kind = r(), taxi = kind < 0.1, police = kind >= 0.1 && kind < 0.16, burnt = kind >= 0.16 && kind < 0.26;
+    let [base, light, dark] = [['#9a5a30', '#b06e40', '#6a3a1e'], ['#963a2e', '#b04e3e', '#62241c'], ['#b8b4a6', '#d4d0c2', '#7e7a6e'], ['#74787e', '#8e9298', '#4c5056'],
+      ['#3e6a6e', '#5a8a8a', '#284648'], ['#c8b88a', '#e0d4aa', '#8a7a58'], ['#3e5434', '#56704a', '#28361f'], ['#3a4a6e', '#52648a', '#262f48']][Math.floor(r() * 8)];
+    if (taxi) [base, light, dark] = ['#d8a828', '#f0c848', '#8a6a18'];
+    if (police) [base, light, dark] = ['#d8d4c8', '#f0ece0', '#8a867a'];
+    if (burnt) [base, light, dark] = ['#3a2a20', '#54382a', '#1a1410'];
+    const glass = burnt ? '#120f0d' : '#3e5666', glassLt = burnt ? '#1e1610' : '#8ab0c4', ink = '#0c0a08';
+    // lengths, back to front: boot, back window, roof, windscreen, then the bonnet takes what's left
+    const boot = Math.max(1, Math.round(L * 0.15)), bw = Math.max(1, Math.round(L * 0.09)), roofL = Math.max(2, Math.round(L * 0.28)), ws = Math.max(1, Math.round(L * 0.12));
+    const iBW = 1 + boot, iRoof = iBW + bw, iWS = iRoof + roofL, iHood = iWS + ws, gj = T > 5 ? 2 : 1, gt = T - 2 * gj;
+    px(0, 0, ink, W, H);
+    run(1, L - 2, 1, T - 2, base); run(1, L - 2, 1, 1, light); if (T > 4) run(1, L - 2, T - 2, 1, dark);
+    if (police) { run(1, boot, 1, T - 2, '#1e2024'); run(iHood + 1, L - iHood - 2, 1, T - 2, '#1e2024'); }
+    run(iBW, bw, gj, gt, glass);
+    run(iRoof, roofL, 1, T - 2, light); run(iRoof, roofL, T - 2, 1, base);
+    run(iWS, ws, gj, gt, glassLt); if (!burnt) at(x(iWS), gj, '#e4f2f8');
+    if (!burnt && T > 5 && r() < 0.45) for (let k = 0; k < 3; k++) at(x(iWS + ri(0, ws)), gj + ri(0, gt), '#1e2830');   // the windscreen cracked
+    if (T > 6 && L - iHood > 4) run(iHood + 1, L - iHood - 3, Math.floor(T / 2), 1, police ? '#2e3034' : light);   // the bonnet's crease
+    if (taxi && T > 4) run(iRoof + Math.floor(roofL / 2) - 1, 2, Math.floor(T / 2) - 1, 2, '#f0e6b0');
+    if (police && T > 4) { const m = iRoof + Math.floor(roofL / 2) - 1; run(m, 2, gj, Math.ceil(gt / 2), '#d83a2a'); run(m, 2, gj + Math.ceil(gt / 2), Math.floor(gt / 2), '#3a6ad8'); }
+    if (!burnt) { at(x(L - 2), 1, '#f0e6b0'); at(x(L - 2), T - 2, '#f0e6b0'); at(x(1), 1, '#c8302a'); at(x(1), T - 2, '#c8302a'); }
+    if (!burnt && r() < 0.25) run(iRoof, Math.max(1, Math.floor(roofL / 2)), T - 2, 1, '#1a1410');   // a door gone
+    for (let i = 0; i < (W * H) / (burnt ? 6 : 90); i++) px(ri(1, W - 1), ri(1, H - 1), burnt ? (r() < 0.6 ? '#120e0b' : '#6a3a1e') : r() < 0.7 ? '#6a3a1e' : '#5c3018');   // rust, or char
+    if (W * H > 120 && r() < 0.5) px(ri(1, W - 1), ri(1, H - 1), '#4e6a30');   // moss
+    for (const [cx, cy] of [[0, 0], [W - 1, 0], [0, H - 1], [W - 1, H - 1]]) g.clearRect(cx, cy, 1, 1);
+    // the near side: on a car lying across, its windows and doors and two wheels; on one lying up and down, its nose or tail
+    px(0, H, ink, W, F); px(1, H, dark, W - 2, F - 1); px(1, H, base, W - 2, 1);
+    if (horiz) {
+      for (let i = iBW; i < iHood; i++) if (i !== iRoof + Math.floor(roofL / 2)) px(x(i), H, glass, 1, 1);
+      px(x(iRoof + Math.floor(roofL / 2)), H, ink, 1, F - 1);   // the door seam
+      g.clearRect(2, H + F - 1, W - 4, 1);
+      const tw = W < 16 ? 2 : 3, th = F > 2 ? 2 : 1;
+      for (const t of [0.2, 0.78]) { const tx = Math.round(W * t) - 1; px(tx, H + F - th, ink, tw, th); if (tw > 2) px(tx + 1, H + F - th, '#6a6660'); }
+    } else {
+      const nose = !flip;   // the front of an up-and-down car is at its bottom unless flipped
+      px(2, H + 1, nose ? '#2a2826' : dark, W - 4, 1);
+      if (!burnt) { px(1, H, nose ? '#f0e6b0' : '#c8302a'); px(W - 2, H, nose ? '#f0e6b0' : '#c8302a'); }
+      if (!nose && W > 6) px(Math.floor(W / 2) - 1, H + 1, '#d8d0b0', 3, 1);   // the plate
+      g.clearRect(2, H + F - 1, W - 4, 1); px(1, H + F - 1, ink); px(W - 2, H + F - 1, ink);
+    }
+    if (burnt) for (let i = 0; i < W; i++) if (r() < 0.4) px(i, H + ri(0, F - 1), '#120e0b');
   }
   return c;
 }
 
+// the ground under everything: a 128 px tile with no straight lines in it, so its repeat doesn't show as a grid
 export function groundCanvas() {
-  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
   const g = c.getContext('2d'), r = seeded(1234), ri = (a, b) => Math.floor(a + r() * (b - a));
-  const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x & 63, y & 63, w, h); };
-  px(0, 0, '#3f3a34', 64, 64);
-  for (let i = 0; i < 300; i++) px(ri(0, 64), ri(0, 64), r() < 0.5 ? '#46403a' : '#37322d');
-  for (let i = 0; i < 7; i++) { const x = ri(0, 60), y = ri(0, 60); for (let k = 0; k < 14; k++) px(x + ri(-4, 5), y + ri(-3, 4), r() < 0.5 ? '#5a4a38' : '#6a5640', ri(1, 3), 1); }
-  for (let i = 0; i < 5; i++) { let x = ri(0, 64), y = ri(0, 64); for (let k = 0; k < ri(5, 14); k++) { px(x, y, '#25211d'); x += ri(-1, 2); y += r() < 0.5 ? 1 : 0; } }
-  for (let i = 0; i < 6; i++) { const x = ri(0, 64), y = ri(0, 64); px(x, y, '#5a6630'); px(x + 1, y - 1, '#6e7a38'); if (r() < 0.5) px(x - 1, y, '#4a5428'); }
-  for (let i = 0; i < 10; i++) px(ri(0, 64), ri(0, 64), '#6e665c');
-  for (let x = 4; x < 60; x += 12) px(x, 31, '#7a6c48', 6, 1);
+  const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; for (const ox of [0, -N]) for (const oy of [0, -N]) g.fillRect((x & (N - 1)) + ox, (y & (N - 1)) + oy, w, h); };
+  px(0, 0, '#3f3a34', N, N);
+  for (let i = 0; i < 18; i++) { const x = ri(0, N), y = ri(0, N), R = ri(6, 16); for (let k = 0; k < R * R; k++) px(x + ri(-R, R), y + ri(-R, R) * 0.7 | 0, r() < 0.5 ? '#433d36' : '#3b3631'); }   // soft patches, lighter and darker
+  for (let i = 0; i < 1200; i++) px(ri(0, N), ri(0, N), r() < 0.5 ? '#46403a' : '#37322d');
+  for (let i = 0; i < 22; i++) { const x = ri(0, N), y = ri(0, N); for (let k = 0; k < 14; k++) px(x + ri(-4, 5), y + ri(-3, 4), r() < 0.5 ? '#5a4a38' : '#6a5640', ri(1, 3), 1); }
+  for (let i = 0; i < 14; i++) {   // cracks that wander and sometimes fork
+    let x = ri(0, N), y = ri(0, N), dx = r() < 0.5 ? 1 : -1;
+    for (let k = 0, n = ri(6, 20); k < n; k++) { px(x, y, '#25211d'); if (r() < 0.5) x += dx; else y += 1; if (r() < 0.12) dx = -dx; if (r() < 0.06) px(x + dx * 2, y + 1, '#25211d'); }
+  }
+  for (let i = 0; i < 20; i++) { const x = ri(0, N), y = ri(0, N); px(x, y, '#5a6630'); px(x + 1, y - 1, '#6e7a38'); if (r() < 0.5) px(x - 1, y, '#4a5428'); }
+  for (let i = 0; i < 40; i++) px(ri(0, N), ri(0, N), r() < 0.7 ? '#6e665c' : '#2a2622');
   return c;
 }
