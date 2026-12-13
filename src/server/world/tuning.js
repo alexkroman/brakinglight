@@ -71,6 +71,10 @@ export const T = {
   CRATE_SALVAGE: [11, 23],
   CRATE_AREA: 160000,
   FILL: 0.16,
+  // how big the city's pieces are against a rig: the rigs are human-sized, so a bus, a container or a block is this many
+  // times the size it was first drawn at (lengths and bulk scale by PROPS; thin walls, doors and the lanes between pieces
+  // by its square root, so a wall stays a wall and a door a door, a little wider than a rig)
+  PROPS: 3.5,
   COVER: [240, 5],
   VAULT_SHARE: 0.065, VAULT_TIME: 4, VAULT_SALVAGE: [26, 52], VAULT_BIAS: 0.5,
   DMG: 4,               // every rig's gun hits this many times its table damage (fights land near Destiny's and Marathon's pace)

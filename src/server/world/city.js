@@ -45,9 +45,9 @@ function rectGrid(cell = 256) {
 }
 // the city's districts: a jittered grid of DISTRICT-sized cells (at least 2 by 2), the kinds dealt at random (more
 // blocks and ruins than yards and plazas)
-const DISTRICT = 1300, KINDS = { downtown: 3, ruins: 3, yard: 2, plaza: 1.5 };
+const KINDS = { downtown: 3, ruins: 3, yard: 2, plaza: 1.5 };
 function districtsFor(lim, random) {
-  const rand = (a, b) => a + random() * (b - a);
+  const DISTRICT = 1300 * Math.sqrt(T.PROPS), rand = (a, b) => a + random() * (b - a);
   const n = Math.max(2, Math.round((2 * lim) / DISTRICT)), cell = (2 * lim) / n, out = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const k = weighted(Object.keys(KINDS), k => KINDS[k], random);
@@ -58,6 +58,7 @@ function districtsFor(lim, random) {
 // Generate a procedural city's walls and district centres deterministically using `random`.
 export function generateCityWalls(half, random) {
   const rand = (a, b) => a + random() * (b - a);
+  const K = T.PROPS, KT = Math.sqrt(K);   // (bulk and lengths; thicknesses, doors and lanes)
   const out = [], lim = half - 60, placed = rectGrid();
   const fits = (x, y, w, h, gap) => !placed.some(x - gap, y - gap, x + w + gap, y + h + gap, o => x < o.x + o.w + gap && x + w + gap > o.x && y < o.y + o.h + gap && y + h + gap > o.y);
   const inside = r => r.x > -lim && r.y > -lim && r.x + r.w < lim && r.y + r.h < lim;
@@ -68,16 +69,16 @@ export function generateCityWalls(half, random) {
   const piece = (kind, x, y) => {
     const v = random() < 0.5;
     switch (kind) {
-      case 'b': return [{ x, y, w: rand(110, 240), h: rand(90, 200), k: 'b' }];
-      case 'w': { const [w, h] = flip(v, rand(140, 320), 26); return [{ x, y, w, h, k: 'w' }]; }
-      case 'c': { const [w, h] = flip(random() < 0.4, 54, 30); return [{ x, y, w, h, k: 'c' }]; }
-      case 't': { const [w, h] = flip(v, 96, 56); return [{ x, y, w, h, k: 't' }]; }
+      case 'b': return [{ x, y, w: K * rand(110, 240), h: K * rand(90, 200), k: 'b' }];
+      case 'w': { const [w, h] = flip(v, K * rand(140, 320), KT * 26); return [{ x, y, w, h, k: 'w' }]; }
+      case 'c': { const [w, h] = flip(random() < 0.4, K * 54, K * 30); return [{ x, y, w, h, k: 'c' }]; }
+      case 't': { const [w, h] = flip(v, K * 96, K * 56); return [{ x, y, w, h, k: 't' }]; }
       case 'corner': {
-        const L1 = rand(90, 150), L2 = rand(90, 150), Th = 24, sx = random() < 0.5, sy = random() < 0.5;
+        const L1 = K * rand(90, 150), L2 = K * rand(90, 150), Th = KT * 24, sx = random() < 0.5, sy = random() < 0.5;
         return [{ x, y: sy ? y : y + L2 - Th, w: L1, h: Th, k: 'w' }, { x: sx ? x : x + L1 - Th, y, w: Th, h: L2, k: 'w' }];
       }
       case 'shell': {
-        const W = rand(150, 230), H = rand(140, 210), Th = 22, door = 48, res = [];
+        const W = K * rand(150, 230), H = K * rand(140, 210), Th = KT * 22, door = KT * 48, res = [];
         const side = (horiz, x0, y0, len) => {
           if (random() < 0.25) { const g = rand(0.3, 0.7) * len; res.push(horiz ? { x: x0, y: y0, w: g - door / 2, h: Th } : { x: x0, y: y0, w: Th, h: g - door / 2 }); return; }
           const d = rand(Th + 10, len - Th - 10 - door);
@@ -88,36 +89,36 @@ export function generateCityWalls(half, random) {
         return res.filter(r => r.w > 8 && r.h > 8).map(r => ({ ...r, k: 'w' }));
       }
       case 'bunker': {
-        const Sz = rand(70, 100), Th = 18, open = Math.floor(random() * 4), sides = [
+        const Sz = K * rand(70, 100), Th = KT * 18, open = Math.floor(random() * 4), sides = [
           { x, y, w: Sz, h: Th }, { x, y: y + Sz - Th, w: Sz, h: Th }, { x, y: y + Th, w: Th, h: Sz - 2 * Th }, { x: x + Sz - Th, y: y + Th, w: Th, h: Sz - 2 * Th }];
         sides.splice(open, 1); return sides.map(r => ({ ...r, k: 's' }));
       }
-      case 'bus': { const [w, h] = flip(v, rand(130, 170), 40); return [{ x, y, w, h, k: 'v' }]; }
-      case 'kiosk': { const sz = rand(34, 46); return [{ x, y, w: sz, h: sz, k: 'k' }]; }
+      case 'bus': { const [w, h] = flip(v, K * rand(130, 170), K * 40); return [{ x, y, w, h, k: 'v' }]; }
+      case 'kiosk': { const sz = K * rand(34, 46); return [{ x, y, w: sz, h: sz, k: 'k' }]; }
       case 'rubble': {   // a heap: a core and a few lumps slumped against it
-        const W = rand(60, 110), H = rand(40, 80), res = [{ x, y, w: W, h: H }];
+        const W = K * rand(60, 110), H = K * rand(40, 80), o = K * 6, res = [{ x, y, w: W, h: H }];
         for (let i = 0, n = 1 + Math.floor(random() * 3); i < n; i++) {
-          const lw = rand(24, 46), lh = rand(20, 36), side = Math.floor(random() * 4);
-          res.push(side === 0 ? { x: x + rand(0, W - lw), y: y - lh + 6, w: lw, h: lh } : side === 1 ? { x: x + rand(0, W - lw), y: y + H - 6, w: lw, h: lh }
-            : side === 2 ? { x: x - lw + 6, y: y + rand(0, H - lh), w: lw, h: lh } : { x: x + W - 6, y: y + rand(0, H - lh), w: lw, h: lh });
+          const lw = K * rand(24, 46), lh = K * rand(20, 36), side = Math.floor(random() * 4);
+          res.push(side === 0 ? { x: x + rand(0, W - lw), y: y - lh + o, w: lw, h: lh } : side === 1 ? { x: x + rand(0, W - lw), y: y + H - o, w: lw, h: lh }
+            : side === 2 ? { x: x - lw + o, y: y + rand(0, H - lh), w: lw, h: lh } : { x: x + W - o, y: y + rand(0, H - lh), w: lw, h: lh });
         }
         return res.map(r => ({ ...r, k: 'r' }));
       }
       case 'box': {   // shipping containers, one or two side by side
-        const L = rand(110, 130), Th = 44, res = [flip(v, L, Th)];
-        if (random() < 0.45) res.push(flip(v, L - (random() < 0.5 ? 0 : 30), Th));
+        const L = K * rand(110, 130), Th = K * 44, res = [flip(v, L, Th)];
+        if (random() < 0.45) res.push(flip(v, L - (random() < 0.5 ? 0 : K * 30), Th));
         return res.map(([w, h], i) => (v ? { x: x + i * Th, y, w, h } : { x, y: y + i * Th, w, h })).map(r => ({ ...r, k: 'x' }));
       }
-      case 'fountain': { const sz = rand(80, 110); return [{ x, y, w: sz, h: sz, k: 'n' }]; }
-      case 'plinth': { const sz = rand(32, 42); return [{ x, y, w: sz, h: sz, k: 'p' }]; }
-      case 'planter': { const [w, h] = flip(v, rand(80, 140), 24); return [{ x, y, w, h, k: 'h' }]; }
+      case 'fountain': { const sz = K * rand(80, 110); return [{ x, y, w: sz, h: sz, k: 'n' }]; }
+      case 'plinth': { const sz = K * rand(32, 42); return [{ x, y, w: sz, h: sz, k: 'p' }]; }
+      case 'planter': { const [w, h] = flip(v, K * rand(80, 140), KT * 24); return [{ x, y, w, h, k: 'h' }]; }
       case 'fence': {
-        const L = rand(180, 320), gap = 50, at = rand(30, L - 30 - gap), Th = 10;
+        const L = K * rand(180, 320), gap = KT * 50, at = rand(30, L - 30 - gap), Th = 10;
         return [[0, at], [at + gap, L - at - gap]].filter(([, l]) => l > 20).map(([o, l]) => (v ? { x, y: y + o, w: Th, h: l } : { x: x + o, y, w: l, h: Th })).map(r => ({ ...r, k: 'f' }));
       }
     }
   };
-  const GAP = { b: 90, w: 80, c: 60, t: 70, s: 60, f: 60, v: 70, k: 60, r: 60, x: 70, n: 80, p: 60, h: 60 };
+  const GAP = Object.fromEntries(Object.entries({ b: 90, w: 80, c: 60, t: 70, s: 60, f: 60, v: 70, k: 60, r: 60, x: 70, n: 80, p: 60, h: 60 }).map(([k, g]) => [k, KT * g]));
   const add = r => { out.push(r); placed.add(r); };
   const place = rs => {
     rs = rs.map(r => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h), k: r.k }));
@@ -128,15 +129,15 @@ export function generateCityWalls(half, random) {
   const scale = Math.max(1, (2 * lim) * (2 * lim) / (3980 * 3980));
   const want = T.FILL * (2 * lim) * (2 * lim);
   for (let tries = 0, area = 0; area < want && tries < 12000 * scale; tries++) {
-    const x = rand(-lim, lim - 120), y = rand(-lim, lim - 120), d = districtAt(x, y);
+    const x = rand(-lim, lim - K * 120), y = rand(-lim, lim - K * 120), d = districtAt(x, y);
     if (d === 'plaza' && random() < 0.6) continue;
     const rs = piece(weightedKey(DISTRICTS[d]), x, y);
     if (!place(rs)) continue;
     const x0 = Math.min(...rs.map(r => r.x)), y0 = Math.min(...rs.map(r => r.y));
-    area += Math.max(7000, (Math.max(...rs.map(r => r.x + r.w)) - x0) * (Math.max(...rs.map(r => r.y + r.h)) - y0));
+    area += Math.max(K * K * 7000, (Math.max(...rs.map(r => r.x + r.w)) - x0) * (Math.max(...rs.map(r => r.y + r.h)) - y0));
   }
   const solid = (x, y) => placed.some(x - 1, y - 1, x + 1, y + 1, o => o.k !== 'f' && x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h);
-  const [run, per] = T.COVER, cap = out.length + Math.round(per * (2 * half) * (2 * half) / 1e6);
+  const run = K * T.COVER[0], per = T.COVER[1], cap = out.length + Math.round(per * (2 * half) * (2 * half) / 1e6);
   for (let tries = 0; out.length < cap && tries < 4000 * scale; tries++) {
     const x0 = rand(-lim, lim), y0 = rand(-lim, lim), a = rand(0, Math.PI * 2), dx = Math.cos(a), dy = Math.sin(a);
     if (solid(x0, y0)) continue;
@@ -144,10 +145,10 @@ export function generateCityWalls(half, random) {
     if (d < run) continue;
     const at = rand(run * 0.35, run * 0.75), cx = x0 + dx * at, cy = y0 + dy * at, across = Math.abs(dx) > Math.abs(dy);
     const k = random() < 0.65 ? COVER_BY[districtAt(cx, cy)][0] : COVER_BY[districtAt(cx, cy)][1];
-    const [w, h] = k === 'c' ? (across ? [30, 54] : [54, 30]) : k === 't' ? (across ? [56, 96] : [96, 56]) : k === 's' ? (across ? [18, rand(60, 100)] : [rand(60, 100), 18])
-      : (across ? [26, rand(90, 160)] : [rand(90, 160), 26]);
+    const [a0, b0] = k === 'c' ? [K * 30, K * 54] : k === 't' ? [K * 56, K * 96] : k === 's' ? [KT * 18, K * rand(60, 100)] : [KT * 26, K * rand(90, 160)];
+    const [w, h] = across ? [a0, b0] : [b0, a0];
     const r = { x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w: Math.round(w), h: Math.round(h), k };
-    if (inside(r) && fits(r.x, r.y, r.w, r.h, 55)) add(r);
+    if (inside(r) && fits(r.x, r.y, r.w, r.h, KT * 55)) add(r);
   }
   return { walls: out, districts: centres };
 }
