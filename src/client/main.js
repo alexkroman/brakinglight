@@ -3036,7 +3036,7 @@ addEventListener('keydown', e => {
 
 // ---------- joining: straight into the world on load, watching it from the launch screen; Colyseus keeps the state in sync ----------
 let battle = null, sticks = null;
-let heard = performance.now(), linkDown = false, updating = false;
+let heard = performance.now(), linkDown = false, updating = false, linkLog = { drops: 0, back: 0, rejoins: 0 };   // (linkLog: for play tests)
 // Joining the world, and joining again: the page never reloads to get back in. A reload with no signal leaves the
 // browser's own error page, which only a person can get past; so it's kept for a deploy (new code to load), and only
 // once the server answers.
@@ -3086,7 +3086,7 @@ async function joinWorld() {
 }
 async function rejoin() {
   if (rejoining) return;
-  rejoining = true; linkDown = true;
+  rejoining = true; linkDown = true; linkLog.rejoins++;
   const r = await joinWorld();
   myDrone = null;   // (your drone's prediction starts over against the new room)
   wireRoom(r);
@@ -3132,8 +3132,8 @@ function wireRoom(r) {
   room.reconnection.maxRetries = 300;
   room.reconnection.maxDelay = 2000;
   room.reconnection.minUptime = 0;   // (a drop soon after getting back is still a drop to come back from, not the end)
-  room.onDrop(() => { linkDown = true; });
-  room.onReconnect(() => { linkDown = false; heard = performance.now(); });
+  room.onDrop(() => { linkDown = true; linkLog.drops++; });
+  room.onReconnect(() => { linkDown = false; heard = performance.now(); linkLog.back++; });
   room.onStateChange(() => { heard = performance.now(); });
 }
 
@@ -3184,7 +3184,8 @@ window.brakinglight = { pickBuild: id => pickBuild(id), get build() { return bui
     renderBuilds(); const j = job(); if (room) room.send('job', { id: j.id });
     return j ? { id: j.id, type: S.typeOf(j), offered: !testJob } : null;
   },
-  get launches() { return launches; },   // (tests: the launch event, which sets this life's mission, comes a beat after the phone is in)
+  get launches() { return launches; },
+  get link() { return { down: linkDown, ...linkLog }; }, get crewLink() { return crewLink(); },   // (tests: the signal, and the invite link SHARE CREW sends)   // (tests: the launch event, which sets this life's mission, comes a beat after the phone is in)
   get mission() {
     const st = room && room.state, self = st && st.players && st.players.get(String(me)), j = launchedJob;
     if (!j || !self) return null;

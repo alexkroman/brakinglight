@@ -8,6 +8,8 @@
 //                          [--stash 1000] [--seed n] [--tune '{"PADS":{...}}'] [--size 4000] [--rigs 10] [--port 3191]
 //                          [--greed 150] [--runtime 240] [--verbose] [--keys] [--log file] [--shots dir] [--every n] [--shotphones n]
 //                          [--mission mix|auto|retrieve|record|hold|deliver|guard|sabotage|marked|hunt|haul] [--jobtime 200]
+//                          [--crew 2] [--net good|wifi|4g|3g|bad] [--netphones n] [--cut 8] [--cutat 45] [--quiet]
+//                          [--shop] [--cores 30]
 //
 // --runs: runs each phone plays back to back (a run ends when the phone is downed or extracts).
 // --size: the city's size (WORLD_SIZE; smaller is quicker to cross). --rigs: rigs bots keep in the city (WORLD_RIGS).
@@ -22,6 +24,24 @@
 //   shoot the depot (SABOTAGE), crack the vault or catch the Exit Four rig and carry the thing out (RETRIEVE), take up
 //   the live tag and keep it (MARKED), go after the Warden or the tag's carrier (HUNT); HAUL and the other hunts are
 //   plain looting and fighting. It doesn't head for a pad on --greed till the mission is done (or past --jobtime).
+// --crew n: phones play in crews of n, as friends do: the first opens the game and SHARE CREW's invite link, the others
+//   open that link; they're on one side, launch together (each waits a few seconds for a crewmate to be in, so it drops
+//   beside them) and don't aim at each other. Each run says how far off the nearest crewmate was at the drop, what the
+//   crew's pickups put in its bag (CREW +...), and whether a crewmate downed it (a crew can't hurt each other).
+// --net: a mobile link for the phones (tools/netproxy.js: round trip, jitter, and the stalls a lost packet makes on
+//   TCP; HTTP and the WebSocket both). --netphones n: only the first n phones (the rest on a clean link, to compare).
+//   Each run says how far the server's answer moved the phone's own rig from where it had it (the prediction's
+//   corrections: rubber-banding), and the summary compares the slow phones with the clean ones.
+// --cut s / --cutat t: t seconds into each run the slow phones' link goes for s seconds (every
+//   connection dropped, new ones refused); --quiet: it goes silent instead (a tunnel: nothing moves, then it all comes
+//   through). Each run says when the phone said SIGNAL LOST, when it was back, and whether it came back to the same rig
+//   (the server holds a dropped rig 30 s) or had to join again.
+// --shop: between runs the phone goes through the Workshop as a person would: buys what READY offers, crafts the
+//   first blueprint it can afford and EQUIP NOW, then fits gun mods at Bea's Bench, and launches; the run says what
+//   it bought, crafted and fitted, what that cost, and whether the rig it launched carries it. --cores: Seal Cores
+//   to start with (crafting takes some; default 30 with --shop).
+// Every run also says what its gadget did (OVERCLOCK bursts, health the nanites or moss gave back) and how its lift
+// went: called (stood on an open pad till the countdown started), held to the end, hit while holding, downed on it.
 // --keys: walk with WASD instead of the touch stick (it switches by itself if the stick throws).
 // --verbose: print each phone's state every couple of seconds (position, hp, goal, pad distance, extract progress).
 // --log: write the server's whole output to a file (its play log can be read with node tools/logs.js --file <file>).
@@ -34,6 +54,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as S from '../src/shared/sim.js';
+import { NET_PROFILES, startProxy } from './netproxy.js';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');   // (installed globally: found on NODE_PATH, which import doesn't look at)
 
 const { values: cli } = parseArgs({
@@ -44,6 +65,8 @@ const { values: cli } = parseArgs({
     shots: { type: 'string', default: '' }, seed: { type: 'string', default: '' }, tune: { type: 'string' }, every: { type: 'string', default: '0' },
     shotphones: { type: 'string', default: '1' }, keys: { type: 'boolean', default: false }, rigs: { type: 'string' }, size: { type: 'string' }, log: { type: 'string', default: '' },
     mission: { type: 'string', default: 'mix' }, jobtime: { type: 'string', default: '200' },
+    crew: { type: 'string', default: '1' }, net: { type: 'string', default: 'good' }, netphones: { type: 'string' }, cut: { type: 'string', default: '0' },
+    cutat: { type: 'string', default: '45' }, quiet: { type: 'boolean', default: false }, shop: { type: 'boolean', default: false }, cores: { type: 'string' },
   },
   strict: false,
 });
@@ -51,13 +74,19 @@ const PHONES = +cli.phones, RUNS = +cli.runs, PORT = +(cli.port ?? (3150 + (proc
 const BUILD = cli.build, SIDE = cli.side, STASH = +cli.stash, GREED = +cli.greed, RUNTIME = +cli.runtime;
 const VERBOSE = !!cli.verbose, SHOTS = cli.shots, SEED = cli.seed, TUNE = cli.tune ?? (process.env.TUNE || '');
 const EVERY = +cli.every, SHOTPHONES = +cli.shotphones, KEYS = !!cli.keys, MISSION = cli.mission, JOBTIME = +cli.jobtime;
+const CREW = Math.max(1, +cli.crew | 0), NET = cli.net, CUT = +cli.cut, CUTAT = +cli.cutat, QUIET = !!cli.quiet, SHOP = !!cli.shop;
+const CORES = +(cli.cores ?? (SHOP ? 30 : 0));
+if (!NET_PROFILES[NET]) throw new Error(`unknown net ${NET}: ${Object.keys(NET_PROFILES).join(' ')}`);
+const NETPHONES = NET === 'good' && !CUT ? 0 : +(cli.netphones ?? PHONES);   // (the phones behind the proxy: a slow link, or one that gets cut)
 if (!['mix', 'auto', ...S.MISSION_TYPES].includes(MISSION)) throw new Error(`unknown mission ${MISSION}: mix auto ${S.MISSION_TYPES.join(' ')}`);
 const SIDES = ['human', 'visitor'], UNLOCKED = ['assault', 'brawler', 'scout', 'mechanic'];
 const BUILDS = ['scavenger', ...UNLOCKED];   // (the human-side names: a visitor phone flies each one's twin)
 if (BUILD !== 'mix' && !S.BUILDS[BUILD]) throw new Error(`unknown build ${BUILD}: ${Object.keys(S.BUILDS).join(' ')}`);
 const k0 = n => n - 1;
 const buildOf = (n, r) => (BUILD === 'mix' ? BUILDS[(k0(n) + r) % BUILDS.length] : BUILD);
-const sideOf = n => (SIDE === 'mix' ? SIDES[k0(n) % 2] : SIDE);
+const crewOf = n => Math.floor(k0(n) / CREW), crewHost = n => CREW > 1 && k0(n) % CREW === 0;
+const sideOf = n => (SIDE === 'mix' ? SIDES[(CREW > 1 ? crewOf(n) : k0(n)) % 2] : SIDE);   // (a crew is on one side)
+const slow = n => k0(n) < NETPHONES;
 const missionOf = (n, r) => (MISSION === 'mix' ? S.MISSION_TYPES[(k0(n) + r) % S.MISSION_TYPES.length] : MISSION === 'auto' ? null : MISSION);
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const SCORE = Object.fromEntries(Object.entries(S.GEAR).map(([k, g]) => [k, g.score || 0]));
@@ -184,36 +213,54 @@ function jobGoal(m, r, d2, map) {
 // whether its mission is something to stay out for (not plain looting and fighting, which greed already covers)
 const jobWorkable = (m, r) => m.marks.length > 0 || m.goal === 'warden' || (m.goal === 'scan' && m.at === 'warden') || (m.goal === 'marked' && r.cargo.includes('tag'));
 
-async function phone(browser, n, results, server) {
+async function phone(browser, n, results, crews) {
   const c = await browser.newContext({ ...devices['iPhone 13'] });
   const builds = BUILD === 'mix' ? BUILDS : [BUILD];
-  await c.addInitScript(([b, s, r, name, unl]) => {
+  await c.addInitScript(([b, s, r, name, unl, cores]) => {
     if (sessionStorage.pt) return; sessionStorage.pt = 1;
-    Object.assign(localStorage, { rbuild: b, rside: s, rstash: r, rname: name, runlocked: JSON.stringify(unl) });
-  }, [buildOf(n, 0), sideOf(n), STASH, `TEST${n}`, [...new Set([...UNLOCKED, ...builds])]]);
+    Object.assign(localStorage, { rbuild: b, rside: s, rstash: r, rname: name, runlocked: JSON.stringify(unl) }, cores ? { rcores: cores } : {});
+  }, [buildOf(n, 0), sideOf(n), STASH, `TEST${n}`, [...new Set([...UNLOCKED, ...builds])], CORES]);
   const p = await c.newPage(), errors = [];
+  let diverged = 0, droppedNoise = 0, cutting = false;   // (the prediction's divergence warnings with ?debug, and the console noise a cut link makes: counted, not errors)
   p.on('pageerror', e => errors.push(e.message));
   p.on('response', q => { if (q.status() >= 400) errors.push(`HTTP ${q.status()} ${q.request().method()} ${q.url().replace(/^https?:\/\/[^/]+/, '')}`); });
-  p.on('console', msg => { if (msg.type() === 'error' || (msg.type() === 'warning' && !/GPU|WebGL|AudioContext|GL Driver/i.test(msg.text()))) errors.push(`console ${msg.type()}: ${msg.text().slice(0, 200)}`); });
-  await p.goto(`http://localhost:${PORT}`);
+  p.on('console', msg => {
+    const t = msg.text();
+    if (/diverg/i.test(t)) { diverged++; return; }
+    if (cutting && msg.type() === 'error') { droppedNoise++; return; }
+    if (msg.type() === 'error' || (msg.type() === 'warning' && !/GPU|WebGL|AudioContext|GL Driver/i.test(t))) errors.push(`console ${msg.type()}: ${t.slice(0, 200)}`);
+  });
+  // its link: straight to the server, or through a slow (or cut) one. Crew: the first phone opens the game and passes
+  // on SHARE CREW's link; the others open it
+  const proxy = slow(n) ? await startProxy(PORT, NET_PROFILES[NET]) : null;
+  const base = `http://localhost:${proxy ? proxy.port : PORT}`, dbg = NETPHONES ? 'debug' : '';
+  const crew = CREW > 1 ? crews.get(crewOf(n)) : null;
+  let url = `${base}/${dbg ? '?' + dbg : ''}`;
+  if (crew && !crewHost(n)) url = `${base}/?crew=${new URL(await crew.link).searchParams.get('crew')}${dbg ? '&' + dbg : ''}`;
+  await p.goto(url);
   await p.waitForFunction(() => window.brakinglight && brakinglight.room && brakinglight.me && brakinglight.room.state.players.get(String(brakinglight.me)) && brakinglight.room.state.walls.length, null, { timeout: 60000 });
+  if (crew && crewHost(n)) crew.ok(await p.evaluate(() => brakinglight.crewLink));
   const cdp = await c.newCDPSession(p);
   // right thumb: every 50 ms aim at the nearest rig or sentry within 260 and hold it there (the gun fires on a lock, as for anyone)
   await p.evaluate(() => {
-    window.pt = { shots: 0, aimOn: 0, ticks: 0, last: null, jobs: 0, jobPay: 0, said: [] };
-    brakinglight.room.onMessage('ev', evs => {
+    window.pt = { shots: 0, aimOn: 0, ticks: 0, last: null, jobs: 0, jobPay: 0, said: [], crew: [] };
+    // (wired to each room it joins: a phone that loses its link joins a new one)
+    let wired = null;
+    const wire = () => { const room = brakinglight.room; if (!room || room === wired) return; wired = room; room.onMessage('ev', evs => {
       for (const e of evs) {
-        if (e[0] === 'b' && e[6] === brakinglight.me) pt.shots++;
+        if (e[0] === 'p' && e[1] === brakinglight.me && /^CREW /.test(e[2])) pt.crew.push(e[2]);
+        else if (e[0] === 'b' && e[6] === brakinglight.me) pt.shots++;
         else if (e[0] === 'L' && e[1] === brakinglight.me) pt.last = e[2];
         else if (e[0] === 'J' && e[1] === brakinglight.me) { pt.jobs++; pt.jobPay += e[2]; }
       }
-    });
+    }); };
+    wire(); setInterval(wire, 500);
     setInterval(() => {
       const st = brakinglight.room.state, me = st.players.get(String(brakinglight.me)); if (!me || me.s !== 'in') return;
       const v = (o, k) => o[k], mx = v(me, 'x'), my = v(me, 'y'); let best = null, bd = 260;
       // (a RECORD step's target is left alone unless it's on top of you: shooting it would end the take)
       const spare = pt.spare, consider = (o, x, y) => { const d = Math.hypot(x - mx, y - my); if (spare && d > 140 && Math.hypot(x - spare.x, y - spare.y) < 40) return; if (d < bd) { bd = d; best = { x, y }; } };
-      st.players.forEach((o, k) => { if (k !== String(brakinglight.me) && o.s === 'in') consider(o, v(o, 'x'), v(o, 'y')); });
+      st.players.forEach((o, k) => { if (k !== String(brakinglight.me) && o.s === 'in' && !(me.team && o.team === me.team)) consider(o, v(o, 'x'), v(o, 'y')); });   // (not a crewmate)
       st.sentries.forEach(q => consider(q, v(q, 'x'), v(q, 'y')));
       if (pt.aimAt && !best) best = pt.aimAt;   // (the depot a SABOTAGE step is shooting, when nothing's shooting back)
       pt.ticks++; if (best) pt.aimOn++;
@@ -225,8 +272,9 @@ async function phone(browser, n, results, server) {
   const press = sel => p.evaluate(sel => { const b = document.querySelector(sel); if (!b) return false; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); return true; }, sel);
   const walls = await p.evaluate(() => ({ city: brakinglight.room.state.city, size: brakinglight.room.state.size, walls: brakinglight.room.state.walls.toArray().map(w => ({ x: w.x, y: w.y, w: w.w, h: w.h })) }));
   const map = buildMap(walls.city, walls.size, walls.walls);
-  const read = () => p.evaluate(([SCORE, SLOT, NAMES, TIERS]) => {
-    const st = brakinglight.room.state, me = st.players.get(String(brakinglight.me)), goals = [];
+  const readOnce = () => p.evaluate(([SCORE, SLOT, NAMES, TIERS]) => {
+    const st = brakinglight.room && brakinglight.room.state, me = st && st.players && st.players.get(String(brakinglight.me)), goals = [];
+    if (!me || !st.pads) return null;   // (between rooms: a phone that lost its link and joined again)
     const kit = [me.weapon, me.armor, me.gadget], tiers = [me.wt, me.at, me.gt];
     const better = (v, t) => SCORE[v] > (SCORE[kit[SLOT[v]]] || 0) || (v === kit[SLOT[v]] && t > tiers[SLOT[v]]);
     const mods = me.mods ? me.mods.split(/[+,]/).filter(Boolean) : [];
@@ -250,14 +298,63 @@ async function phone(browser, n, results, server) {
         if (tab) tap(tab);
       }
     }
-    let up = 0, foes = 0; st.players.forEach((o, k) => { if (o.s === 'in') { up++; if (k !== String(brakinglight.me) && Math.hypot(o.x - me.x, o.y - me.y) < 400) foes++; } });
+    let up = 0, foes = 0; const mates = [];
+    st.players.forEach((o, k) => {
+      if (k !== String(brakinglight.me) && me.team && o.team === me.team) mates.push({ x: o.x, y: o.y, s: o.s, name: o.name });
+      if (o.s === 'in') { up++; if (k !== String(brakinglight.me) && Math.hypot(o.x - me.x, o.y - me.y) < 400) foes++; }
+    });
     return { pads: [...st.pads].map(d => ({ x: d.x, y: d.y, open: d.open, call: d.call, in: d.in, out: d.out })), goals, took,
       kit: kit.filter(Boolean).join('+') + (me.mods ? `(${me.mods})` : ''), s: me.s, hp: me.hp, ar: me.ar, kills: me.kills, salvage: me.salvage,
       relics: me.relics, cores: me.cores, ext: me.ext, t: st.t, x: me.x, y: me.y, up, foes, sentries: st.sentries.size, build: me.build, side: me.side,
       killer: me.killer, stash: +localStorage.rstash || 0, bank: JSON.parse(localStorage.rarchive || '[]').length, perf: brakinglight.perf || null,
       shots: pt.shots, aimOn: pt.aimOn, ticks: pt.ticks, last: pt.last, jobs: pt.jobs, jobPay: pt.jobPay,
-      mission: brakinglight.mission, cargo: me.cargo ? me.cargo.split(',').filter(Boolean) : [], cp: me.cp, cn: me.cn, wup: st.wup, wx: st.wx, wy: st.wy };
+      mission: brakinglight.mission, cargo: me.cargo ? me.cargo.split(',').filter(Boolean) : [], cp: me.cp, cn: me.cn, wup: st.wup, wx: st.wx, wy: st.wy,
+      team: me.team, mates, crewGot: pt.crew.length, crewSaid: pt.crew.slice(-12), gadget: me.gadget, stim: me.stim, link: brakinglight.link, me: brakinglight.me,
+      name: me.name, corr: brakinglight.corrections.length };
   }, [SCORE, SLOT, NAMES, TIERS]);
+  const read = async () => {
+    for (const tw = Date.now(); ;) { const v = await readOnce(); if (v) return v; if (Date.now() - tw > 45000) throw new Error(`phone ${n}: no rig of its own in the room for 45 s`); await sleep(150); }
+  };
+  // ---- the Workshop between runs, as a person goes through it: buy what READY offers, craft and bring it, fit mods ----
+  const card = loc => loc.locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " card ")][1]/b').first().evaluate(b => b.childNodes[0].textContent.trim()).catch(() => '?');
+  const tapIt = async loc => { await loc.scrollIntoViewIfNeeded().catch(() => {}); await loc.tap({ timeout: 3000 }); await sleep(250); };
+  async function workshop() {
+    const out = { bought: [], crafted: '', equipped: false, mods: [], spent: null, note: '' };
+    const money = () => p.evaluate(() => ({ s: +localStorage.rstash || 0, c: +localStorage.rcores || 0 }));
+    const m0 = await money(), ws = p.locator('#workshop'), mb = p.locator('#modbench');
+    try {
+      const btn = p.locator('#builds .ws-btn');
+      if (!(await btn.isVisible())) { out.note = 'no WORKSHOP button on the launch screen'; return out; }
+      await tapIt(btn);
+      if (!(await ws.isVisible())) { out.note = 'WORKSHOP did not open'; return out; }
+      for (let k = 0; k < 2; k++) {   // READY: what it can buy now (the cheapest few)
+        const b = ws.locator('.card button:not([disabled])', { hasText: /^BUY: / }).first(); if (!(await b.count())) break;
+        const nm = await card(b); await tapIt(b); out.bought.push(nm);
+      }
+      await tapIt(ws.locator('.tabs button', { hasText: /^CRAFT/ }));
+      const cb = ws.locator('.card button:not([disabled])', { hasText: /^CRAFT MK I/ }).first();
+      if (await cb.count()) {
+        out.crafted = await card(cb); await tapIt(cb);
+        const eq = ws.locator('button', { hasText: 'EQUIP NOW' }).first();
+        if (await eq.count()) { await tapIt(eq); out.equipped = true; }
+      }
+      await tapIt(ws.locator('.tabs button', { hasText: 'LOADOUT' }));
+      await tapIt(ws.locator('button', { hasText: "BEA'S BENCH" }));
+      if (!(await mb.isVisible())) out.note = "BEA'S BENCH did not open";
+      else {
+        for (const slot of [0, 1]) {
+          await tapIt(mb.locator('.slots button').nth(slot));
+          const mc = mb.locator('.grid .mcard:not([disabled]):not(.on)').first(); if (!(await mc.count())) break;
+          const nm = await mc.locator('b').first().textContent(); await tapIt(mc); out.mods.push(nm.trim());
+        }
+        await tapIt(mb.locator('.x'));
+      }
+      if (await ws.isVisible()) await tapIt(ws.locator('.x'));
+    } catch (e) { out.note = `stuck: ${String(e.message).split('\n')[0].slice(0, 120)}`; await p.keyboard.press('Escape').catch(() => {}); }
+    const m1 = await money(); out.spent = { s: m0.s - m1.s, c: m0.c - m1.c };
+    out.picked = await p.evaluate(() => { try { return { mods: JSON.parse(localStorage.rmods || '[]'), loadout: JSON.parse(localStorage.rloadout || '{}'), locker: JSON.parse(localStorage.rlocker || '[]') }; } catch { return null; } });
+    return out;
+  }
 
   let left = false, i = 0;
   // the left thumb: real touch on the move stick. If the stick throws (its handler gets no data: see the report it
@@ -291,12 +388,14 @@ async function phone(browser, n, results, server) {
     // (the rig is picked in the Workshop, which a first launch doesn't have yet: the page's own pick, as the Workshop's button does)
     const picked = await p.evaluate(id => { window.brakinglight.pickBuild(id); return window.brakinglight.build === id; }, S.buildFor(buildOf(n, run), sideOf(n)));
     await sleep(150);
+    const shop = SHOP ? await workshop() : null;   // (after the rig: the Workshop's own LOADOUT keeps it)
     const wantType = missionOf(n, run);   // (the launch screen's mission is AUTO's pick: steered to the type this run wants)
     const offered = wantType ? await p.evaluate(([t, k]) => window.brakinglight.missionType(t, k), [wantType, k0(n) + run * PHONES]) : null;
     await sleep(150);
     const label = await p.textContent('#builds button.launch span').catch(() => '');
     await p.evaluate(() => { pt.last = null; });   // (this run's end-of-run summary, when it comes)
     const before = await read(), launches = await p.evaluate(() => brakinglight.launches);
+    if (crew && !crewHost(n)) for (const tw = Date.now(); Date.now() - tw < 15000 && !r.mates.some(o => o.s === 'in');) { await sleep(300); r = await read(); }   // (drop in beside a crewmate)
     let tl = Date.now(), taps = 0;
     while (r.s !== 'in') {
       if (taps === 0 || Date.now() - tl > 6000) { await p.tap('#builds button.launch').catch(() => press('#builds button.launch')); taps++; tl = Date.now(); }
@@ -312,6 +411,11 @@ async function phone(browser, n, results, server) {
     let goal = null, goalT = 0, pathTo = null, path_ = null, pathT = 0, trail = [], detour = 0, side = 1, waitT = 0, padSeen = false, tookLog = [];
     const job = r.mission ? { type: r.mission.type, id: r.mission.id, goal: r.mission.goal, at: r.mission.at, desc: r.mission.desc, wanted: wantType, offered: offered ? offered.offered : true } : null;
     let jobAt = null, jobDoneAt = null, jobStood = 0;   // (when it first stood at its mission's place, when the mission was done, seconds stood working it)
+    const inMates = r.mates.filter(o => o.s === 'in');
+    const crewRun = crew ? { team: r.team, mates: r.mates.length, dist: inMates.length ? Math.round(Math.min(...inMates.map(o => Math.hypot(o.x - r.x, o.y - r.y)))) : null, got0: r.crewGot } : null;
+    const gad = { id: r.gadget, stims: 0, healed: 0 }, lift_ = { called: null, hits: 0, onPad: false, standT: 0 };
+    let prev = r; const link0 = r.link, corr0 = r.corr, me0 = r.me;
+    let cutRun = null;   // { at, down, back, same }
     if (VERBOSE) console.log(`  p${n} run ${run + 1} launched ${r.build} (${label}) at ${r.x | 0},${r.y | 0}${picked ? '' : ' (rig not open)'}`);
     // ---- the field ----
     while (r.s === 'in' && Date.now() - t0 < (RUNTIME + 180) * 1000) {
@@ -320,6 +424,20 @@ async function phone(browser, n, results, server) {
       if (EVERY && el >= (shots.next || EVERY)) { shots.next = (Math.floor(el / EVERY) + 1) * EVERY; await shot(`run${run + 1}-t${String(Math.floor(el)).padStart(3, '0')}`); }
       if (r.took) tookLog.push(r.took.replace(/ \[E\]$/, ''));
       const d2 = o => Math.hypot(o.x - r.x, o.y - r.y);
+      // its gadget at work: an OVERCLOCK burst starting, health coming back
+      if (r.stim && !prev.stim) gad.stims++;
+      if (r.hp > prev.hp && r.me === prev.me) gad.healed += r.hp - prev.hp;
+      // its lift: standing on an open pad, the countdown started (called), hit while it holds
+      const pad = r.pads.find(d => d.open && d2(d) < 30);
+      lift_.onPad = !!pad;
+      if (pad) { lift_.standT += 0.12; if (pad.call && lift_.called === null) lift_.called = el; if (lift_.called !== null && r.hp + r.ar < prev.hp + prev.ar) lift_.hits++; }
+      // the link cut: SIGNAL LOST, and back (to the same rig, or joined again)
+      if (proxy && CUT && !cutRun && el >= CUTAT) { cutRun = { at: el, down: null, back: null, same: null }; cutting = true; proxy.cut(CUT, QUIET); }
+      if (cutRun) {
+        if (cutRun.down === null && r.link.down) cutRun.down = el;
+        if (cutRun.down !== null && cutRun.back === null && !r.link.down) { cutRun.back = el; cutRun.same = r.me === me0; setTimeout(() => { cutting = false; }, 3000); }
+      }
+      prev = r;
       const m = r.mission, mDone = !!(m && m.done);
       if (mDone && jobDoneAt === null) jobDoneAt = el;
       const jg = m && !mDone && el < JOBTIME ? jobGoal(m, r, d2, map) : null;   // (where its mission wants it now, if anywhere)
@@ -383,6 +501,7 @@ async function phone(browser, n, results, server) {
       await sleep(120); i++; r = await read();
     }
     await lift(); trail = []; await p.evaluate(() => { pt.aimAt = null; pt.spare = null; });
+    if (cutRun && cutRun.back === null && r.me !== me0) { cutRun.back = (Date.now() - t0) / 1000; cutRun.same = false; }
     const timedOut = r.s === 'in';
     await sleep(1500);   // (the stash and the end-of-run summary land a moment after)
     // the phone keeps what a run paid in memory and writes it out at the next change on the launch screen (or when the
@@ -391,19 +510,39 @@ async function phone(browser, n, results, server) {
     const end = await read();
     await shot(`run${run + 1}-end`);
     const last = end.last;
-    const how = timedOut ? 'still in (gave up)' : end.s === 'out' ? 'extracted' : 'downed';
+    const how = timedOut ? 'still in (gave up)' : end.me !== me0 ? 'lost (joined again)' : end.s === 'out' ? 'extracted' : 'downed';
+    const corr = await p.evaluate(k => brakinglight.corrections.slice(k), corr0);
     const res = { phone: n, run: run + 1, build: start.build, side: start.side, how, life: (Date.now() - t0) / 1000, kills: end.kills,
       salvage: last ? last.salvage : end.salvage, stash: end.stash - before.stash, relics: end.bank - before.bank, kit: end.kit, by: end.killer || (last && last.by) || '',
       job: job ? `${job.type}:${job.id}` : '?', jobType: job ? job.type : '', jobWanted: wantType, jobOffered: job ? job.offered : true, jobAt, jobDoneAt, jobStood,
       jobDone: last ? last.jobDone : end.jobs > before.jobs, aim: Math.round(100 * (end.aimOn - start.aimOn) / Math.max(1, end.ticks - start.ticks)), shots: end.shots - start.shots,
-      took: tookLog, padSeen, perf: end.perf };
+      took: tookLog, padSeen, perf: end.perf, slow: !!proxy, shop,
+      crew: crewRun && { ...crewRun, got: end.crewGot - crewRun.got0, said: end.crewSaid.slice(-(end.crewGot - crewRun.got0)), byMate: how === 'downed' && end.mates.some(o => o.name === (end.killer || (last && last.by))) },
+      gadget: gad, lift: { called: lift_.called, held: lift_.called !== null && how === 'extracted', hits: lift_.hits, downedOn: how === 'downed' && lift_.onPad, stood: lift_.standT },
+      cut: cutRun, link: { drops: end.link.drops - link0.drops, back: end.link.back - link0.back, rejoins: end.link.rejoins - link0.rejoins },
+      corr: corr.length ? { n: corr.length, p50: pct(corr, 0.5), p95: pct(corr, 0.95), max: Math.max(...corr) } : null,
+      kitOk: shop && shop.crafted ? end.kit.split(/[+(]/).includes(NAMES[shop.crafted] || '?') : null,
+      modsOk: shop && shop.mods.length ? shop.mods.every(nm => (end.kit.match(/\((.*)\)/) || ['', ''])[1].split(/[+,]/).includes(Object.keys(S.MODS).find(id => S.MODS[id].name === nm))) : null };
     results.push(res);
     console.log(`phone ${n} run ${res.run}  ${res.build.padEnd(10)} ${res.how.padEnd(9)} life ${fmt(res.life)}  kills ${res.kills}  salvage ${res.salvage}  stash ${res.stash >= 0 ? '+' : ''}${res.stash}`
       + `  relics ${res.relics >= 0 ? '+' : ''}${res.relics}  mission ${res.job}${res.jobWanted && res.jobType !== res.jobWanted ? ` (wanted ${res.jobWanted}: none to take)` : res.jobOffered ? '' : ' (not on offer: a test pick)'}`
       + `${res.jobDone ? ` DONE${res.jobDoneAt !== null ? ` at ${fmt(res.jobDoneAt)}` : ''}` : res.jobAt !== null ? ` (worked it ${Math.round(res.jobStood)}s)` : ''}  kit ${res.kit}${res.took.length ? ` (took ${res.took.length})` : ''}`
       + `  shots ${res.shots} aiming ${res.aim}%${res.how === 'downed' && res.by ? `  by ${res.by}` : ''}${res.perf ? `  ${res.perf.fps} fps (slowest 5% ${res.perf.low}), ping ${res.perf.ping} ms` : ''}`);
+    // the rest of what it did: crew, gadget, lift, the link, the Workshop
+    const more = [];
+    if (res.crew) more.push(`crew ${res.crew.team ? `#${res.crew.team} of ${res.crew.mates + 1}` : 'NOT ON A CREW'}${res.crew.dist !== null ? `, dropped ${res.crew.dist} from a crewmate` : ', first in'}, crew pickups ${res.crew.got}${res.crew.byMate ? ', DOWNED BY A CREWMATE' : ''}`);
+    more.push(`gadget ${res.gadget.id || 'none'}${res.gadget.stims ? ` ${res.gadget.stims} burst(s)` : ''}, healed ${res.gadget.healed}`);
+    if (res.lift.called !== null) more.push(`lift called at ${fmt(res.lift.called)}${res.lift.held ? ', held to the end' : res.lift.downedOn ? ', DOWNED ON THE PAD' : ', not held'}${res.lift.hits ? `, hit ${res.lift.hits}x holding` : ''}`);
+    else if (res.padSeen) more.push(`on a pad ${Math.round(res.lift.stood)}s, no countdown`);
+    if (res.slow) more.push(`${NET} link${res.corr ? `: rubber-band p50 ${res.corr.p50.toFixed(1)} p95 ${res.corr.p95.toFixed(1)} max ${res.corr.max.toFixed(0)}` : ''}`);
+    if (res.cut) more.push(`link cut ${CUT}s${QUIET ? ' (silent)' : ''} at ${fmt(res.cut.at)}: ${res.cut.down !== null ? `SIGNAL LOST after ${(res.cut.down - res.cut.at).toFixed(1)}s` : 'never said so'}, ${res.cut.back !== null ? `back after ${(res.cut.back - res.cut.at).toFixed(1)}s ${res.cut.same ? 'to the same rig' : 'as a new rig (joined again)'}` : 'NOT BACK'}`);
+    if (res.link.drops || res.link.rejoins) more.push(`link drops ${res.link.drops}, reconnects ${res.link.back}, joined again ${res.link.rejoins}`);
+    if (res.shop) more.push(`workshop: ${res.shop.note || [res.shop.bought.length ? `bought ${res.shop.bought.join(', ')}` : 'bought nothing', res.shop.crafted ? `crafted ${res.shop.crafted}${res.shop.equipped ? ' (equipped)' : ''}` : 'crafted nothing', res.shop.mods.length ? `fitted ${res.shop.mods.join(' + ')}` : 'fitted no mod'].join(', ')}, spent ${res.shop.spent.s}S ${res.shop.spent.c}C${res.kitOk === false ? ', CRAFTED GEAR NOT IN THE KIT' : res.kitOk ? ', launched with it' : ''}${res.modsOk === false ? ', MODS NOT ON THE GUN' : res.modsOk ? ', mods on the gun' : ''}`);
+    console.log(`    ${more.join('  |  ')}`);
   }
   if (errors.length) console.log(`phone ${n} page errors:\n  ` + [...new Set(errors)].join('\n  '));
+  if (diverged || droppedNoise) console.log(`phone ${n}: ${diverged} prediction divergence warning(s), ${droppedNoise} console error(s) while its link was cut (expected)`);
+  if (proxy) { if (NET !== 'good') console.log(`phone ${n}: ${proxy.stalls} lost-packet stall(s) in ${proxy.chunks} chunks`); proxy.close(); }
   await c.close();
 }
 
@@ -411,8 +550,14 @@ async function phone(browser, n, results, server) {
   const { srv, log } = await startServer(serverEnv());
   const browser = await chromium.launch(), results = [];
   try {
-    console.log(`${PHONES} phone(s), ${RUNS} run(s) each, build ${BUILD}, side ${SIDE}, greed ${GREED}, runtime ${RUNTIME}s${cli.size ? `, size ${cli.size}` : ''}${cli.rigs ? `, rigs ${cli.rigs}` : ''}${SEED ? `, seed ${SEED}` : ''}${TUNE ? `, tune ${TUNE}` : ''}, port ${PORT}`);
-    const out = await Promise.allSettled(Array.from({ length: PHONES }, (_, k) => phone(browser, k + 1, results)));
+    console.log(`${PHONES} phone(s), ${RUNS} run(s) each, build ${BUILD}, side ${SIDE}, greed ${GREED}, runtime ${RUNTIME}s${cli.size ? `, size ${cli.size}` : ''}${cli.rigs ? `, rigs ${cli.rigs}` : ''}${SEED ? `, seed ${SEED}` : ''}${TUNE ? `, tune ${TUNE}` : ''}, port ${PORT}`
+      + `${CREW > 1 ? `, crews of ${CREW}` : ''}${NETPHONES ? `, ${NETPHONES} phone(s) on a ${NET} link${CUT ? `, cut ${CUT}s${QUIET ? ' (silent)' : ''} at ${CUTAT}s` : ''}` : ''}${SHOP ? `, workshop between runs (${CORES} cores)` : ''}`);
+    // each crew's invite link, passed from its first phone to the rest (given up on if the first never gets in)
+    const crews = new Map();
+    for (let g = 0; g * CREW < PHONES; g++) {
+      const cr = {}; cr.link = new Promise((ok, no) => { cr.ok = ok; setTimeout(() => no(new Error(`crew ${g + 1}: no invite link`)), 120000); }); cr.link.catch(() => {}); crews.set(g, cr);
+    }
+    const out = await Promise.allSettled(Array.from({ length: PHONES }, (_, k) => phone(browser, k + 1, results, crews)));
     for (const o of out) if (o.status === 'rejected') console.log('phone failed: ' + (o.reason && o.reason.stack || o.reason));
     if (results.length) {
       const med = a => pct(a, 0.5);
@@ -426,6 +571,35 @@ async function phone(browser, n, results, server) {
         const rs = results.filter(r => r.jobType === ty), done = rs.filter(r => r.jobDone), at = done.map(r => r.jobDoneAt).filter(v => v !== null);
         console.log(`  ${ty.padEnd(9)} ${String(rs.length).padStart(2)} run(s)  reached its place ${rs.filter(r => r.jobAt !== null).length}  done ${done.length}${at.length ? ` (median ${fmt(med(at))} in)` : ''}`
           + `  got out ${rs.filter(r => r.how === 'extracted').length}  ${[...new Set(rs.map(r => r.job.split(':')[1]))].join(' ')}`);
+      }
+      const share = (a, b) => `${a}/${b}`;
+      // lifts and gadgets: every run
+      const called = results.filter(r => r.lift.called !== null);
+      console.log(`  lifts: on a pad ${results.filter(r => r.padSeen).length}, called ${called.length}, held to the end ${called.filter(r => r.lift.held).length}, downed on the pad ${results.filter(r => r.lift.downedOn).length}, hit while holding ${called.filter(r => r.lift.hits).length}`);
+      const gads = [...new Set(results.map(r => r.gadget.id || 'none'))];
+      console.log(`  gadgets: ${gads.map(gd => { const rs = results.filter(r => (r.gadget.id || 'none') === gd); return `${gd} ${rs.length} run(s), ${rs.reduce((a, r) => a + r.gadget.stims, 0)} burst(s), healed ${Math.round(med(rs.map(r => r.gadget.healed / Math.max(1, r.life) * 60)))}/min`; }).join('; ')}`);
+      if (CREW > 1) {
+        const cr = results.filter(r => r.crew), off = cr.filter(r => !r.crew.team), joined = cr.filter(r => r.crew.dist !== null);
+        console.log(`  crews: ${cr.length} run(s), ${off.length} not on a crew, dropped beside a crewmate ${share(joined.filter(r => r.crew.dist < 150).length, joined.length)} (median ${med(joined.map(r => r.crew.dist)) ?? '-'} away), `
+          + `crew pickups ${cr.reduce((a, r) => a + r.crew.got, 0)} in ${cr.filter(r => r.crew.got).length} run(s), downed by a crewmate ${cr.filter(r => r.crew.byMate).length}`);
+      }
+      if (NETPHONES) {
+        for (const [nm, rs] of [[`${NET} link`, results.filter(r => r.slow)], ['clean link', results.filter(r => !r.slow)]]) {
+          if (!rs.length) continue;
+          const pings = rs.map(r => r.perf && r.perf.ping).filter(v => v != null), c95 = rs.map(r => r.corr && r.corr.p95).filter(v => v != null);
+          console.log(`  ${nm.padEnd(10)} ${rs.length} run(s)  extracted ${share(rs.filter(r => r.how === 'extracted').length, rs.length)}  median life ${fmt(med(rs.map(r => r.life)))}  aiming ${Math.round(med(rs.map(r => r.aim)))}%`
+            + `  ping ${pings.length ? Math.round(med(pings)) : '-'} ms  rubber-band p95 ${c95.length ? med(c95).toFixed(1) : '-'}  link drops ${rs.reduce((a, r) => a + r.link.drops, 0)}, joined again ${rs.reduce((a, r) => a + r.link.rejoins, 0)}`);
+        }
+      }
+      if (CUT) {
+        const cs = results.filter(r => r.cut), back = cs.filter(r => r.cut.back !== null);
+        console.log(`  cuts: ${cs.length}, SIGNAL LOST shown ${share(cs.filter(r => r.cut.down !== null).length, cs.length)}, back ${share(back.length, cs.length)} (same rig ${back.filter(r => r.cut.same).length}, joined again ${back.filter(r => !r.cut.same).length}; median ${back.length ? (med(back.map(r => r.cut.back - r.cut.at))).toFixed(1) : '-'}s after the cut)`);
+      }
+      if (SHOP) {
+        const sh = results.filter(r => r.shop), went = sh.filter(r => !r.shop.note || /^stuck/.test(r.shop.note));
+        console.log(`  workshop: ${share(went.length, sh.length)} visits, bought something ${went.filter(r => r.shop.bought.length).length}, crafted ${went.filter(r => r.shop.crafted).length} (equipped ${went.filter(r => r.shop.equipped).length}, launched with it ${sh.filter(r => r.kitOk).length}), `
+          + `fitted mods ${went.filter(r => r.shop.mods.length).length} (on the gun ${sh.filter(r => r.modsOk).length}), stuck ${sh.filter(r => /^stuck/.test(r.shop.note)).length}`
+          + `${[...new Set(sh.map(r => r.shop.note).filter(Boolean))].map(t => `\n    ${t}`).join('')}`);
       }
       const missed = results.filter(r => r.jobWanted && r.jobType !== r.jobWanted);
       if (missed.length) console.log(`  (${missed.length} launch(es) wanted a type that wasn't on offer: ${[...new Set(missed.map(r => r.jobWanted))].join(' ')})`);
