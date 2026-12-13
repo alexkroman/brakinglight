@@ -936,6 +936,9 @@ addEventListener('keydown', e => {   // on a keyboard: E takes it (or swaps mod 
 });
 // what's in reach, and the card for it (re-rendered only when something on it changes)
 let lootScanAt = { x: 1e9, y: 1e9, t: -1e9, n: -1, near: [], sig: '' };
+// which way your rig is going (smoothed, units a second): walking away from loot puts its card away at once
+let lootPrev = null, lootVel = { x: 0, y: 0 };
+const LEAVE = { close: 26, speed: 40 };   // nearer than close, the card stays; slower than speed, you're standing
 function updateLoot(self, st, at) {
   const now = performance.now();
   if (aiming || autoFire) fightT = now;
@@ -966,7 +969,20 @@ function updateLoot(self, st, at) {
     near.sort((a, b) => a.d - b.d);
     lootScanAt = { x: at.x, y: at.y, t: now, n: st.items.size, near, sig };
   }
-  const ids = near.filter(n => !(autoSent.has(n.id) && now - autoSent.get(n.id) < 1500)).map(n => n.id);   // (not what's being taken by itself)
+  if (lootPrev) {
+    const dt = Math.max(1, now - lootPrev.t) / 1000, k = Math.min(1, dt * 12);
+    lootVel = { x: lootVel.x + ((at.x - lootPrev.x) / dt - lootVel.x) * k, y: lootVel.y + ((at.y - lootPrev.y) / dt - lootVel.y) * k };
+  }
+  lootPrev = { x: at.x, y: at.y, t: now };
+  const going = Math.hypot(lootVel.x, lootVel.y) > LEAVE.speed;
+  const items = st.items;
+  const leaving = n => {   // (walking, and not toward it: past it already, or off the other way)
+    if (!going) return false;
+    const it = items.get(String(n.id)); if (!it) return false;
+    const dx = it.x - at.x, dy = it.y - at.y;
+    return Math.hypot(dx, dy) > LEAVE.close && dx * lootVel.x + dy * lootVel.y <= 0;
+  };
+  const ids = near.filter(n => !(autoSent.has(n.id) && now - autoSent.get(n.id) < 1500) && !leaving(n)).map(n => n.id);   // (not what's being taken by itself, nor what you're walking away from)
   if (ids.join() !== lootIds.join()) {   // the pick stays while it's in reach; else the server's offer (never what you just put down), else the nearest
     lootIds = ids;
     if (!ids.includes(lootPick)) lootPick = ids.includes(self.offer) ? self.offer : ids[0] || 0;
@@ -2229,11 +2245,10 @@ class Battle {
     const EDGE_MAX = 3;
     const EH = this.T.box('A', TXT.MID)[1];   // an edge label's height (art px): one above its marker sits that far up
     // a label by a marker at the screen's edge; sq: the colour of its dot on the minimap, as a square ahead of the
-    // text, so the two read as the same thing
-    const SQ = 6;
+    // text (on the text layer, at the text's size), so the two read as the same thing
     const edgeLabel = (str, mx, y, col, sq = '') => {
       if (placedLabels.length >= EDGE_MAX) return;
-      const [tw, th] = this.T.box(str, TXT.MID), pw = tw + 4 + (sq ? SQ : 0), cx = S.clamp(mx, X0 + pw / 2 + 2, X1 - pw / 2 - 2), lx = cx - pw / 2;
+      const [tw, th] = this.T.box(str, TXT.MID, !!sq), pw = tw + 4, cx = S.clamp(mx, X0 + pw / 2 + 2, X1 - pw / 2 - 2), lx = cx - pw / 2;
       let ly = y;
       // Keep top-right labels clear of minimap + killfeed
       if (cx > X1 - 68 && ly < 64) ly = Math.max(ly, 64);
@@ -2246,8 +2261,7 @@ class Battle {
       if (!clear) return;
       const r = [lx, ly - 1, pw, th + 1];
       placedLabels.push(r); blocks.push(r);
-      if (sq) { const sy = Math.round(ly + th / 2 - 2.5); fillR(c, lx, sy, 5, 5, '#0b0a08'); fillR(c, lx + 1, sy + 1, 3, 3, sq); }
-      this.T.text(str, cx + (sq ? SQ / 2 : 0), ly, TXT.MID, col, 'center', 1, ['#0b0a08', 0.76]);
+      this.T.text(str, cx, ly, TXT.MID, col, 'center', 1, ['#0b0a08', 0.76], sq);
     };
     if (self.s === 'in') {
       const d = padNear;
