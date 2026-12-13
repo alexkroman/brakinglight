@@ -502,7 +502,7 @@ const wreckLeft = self => {
   }
   return true;
 };
-let jobDone = false, launchedJob = null;   // this life's bounty (as the server set it at launch), and whether it's done
+let jobDone = false, launchedJob = null, launches = 0;   // this life's bounty (as the server set it at launch), and whether it's done
 const buildLaunchCost = id => S.buildCost(id, standing[side]);   // a rig costs the same whether or not you bring gear
 const modLaunchCost = (ms = modPick) => S.cleanMods(ms).reduce((s, id) => s + (carriedMods().includes(id) ? 0 : (S.MODS[id]?.cost || 0)), 0);
 const launchWeapon = () => (carry && carry.weapon) || (S.BUILDS[build] ? S.BUILDS[build].kit.weapon : S.STARTERS[side].weapon);
@@ -1383,7 +1383,7 @@ class Battle {
       }
       else if (k === 'f') (this.news ||= []).push({ text: e[3], t: now });   // news from near you: a kill, a lift, a vault
       else if (k === 'l' && e[1] === me) {
-        jobDone = false; declined = new Set(); autoSent.clear(); launchedJob = S.bountyById(e[4]) || null;
+        jobDone = false; declined = new Set(); autoSent.clear(); launchedJob = S.bountyById(e[4]) || null; launches++;
         if (launchedJob && launchedJob.contract) { this.floater(`CONTRACT: ${launchedJob.name}`, '#7fe0ff'); showToast(launchedJob.brief, '#bfe8ff', null, 7000); }
         else if (launchedJob) this.floater(`BOUNTY: ${launchedJob.desc}`, '#ffd27a');
         if (e[3]) {
@@ -3184,6 +3184,7 @@ window.brakinglight = { pickBuild: id => pickBuild(id), get build() { return bui
     renderBuilds(); const j = job(); if (room) room.send('job', { id: j.id });
     return j ? { id: j.id, type: S.typeOf(j), offered: !testJob } : null;
   },
+  get launches() { return launches; },   // (tests: the launch event, which sets this life's mission, comes a beat after the phone is in)
   get mission() {
     const st = room && room.state, self = st && st.players && st.players.get(String(me)), j = launchedJob;
     if (!j || !self) return null;

@@ -144,7 +144,7 @@ function findPath(m, from, to) {
 
 // ---------- its mission: where the screen says to go, and what to do there ----------
 // (from what a person sees: the edge markers, the ring; the Warden and a live tag show on everyone's map)
-const SCAN_R = 320, STAND_AT = 30;
+const SCAN_R = 320, STAND_AT = 30, TAG_NAME = (S.CARGO.tag || {}).name || 'tag';
 function jobGoal(m, r, d2, map) {
   const marks = m.marks.filter(k => k.k !== 'cargo'), near = k => marks.filter(o => o.k === k).sort((a, b) => d2(a) - d2(b))[0];
   const sees = t => lineFree(map, freeNear(map, ...cellOf(map, r.x, r.y)), freeNear(map, ...cellOf(map, t.x, t.y)));
@@ -167,17 +167,22 @@ function jobGoal(m, r, d2, map) {
     const g = near('haulgate'); if (g) return standIn(g, 60);   // (not on the road yet: wait where it sets out)
     return standIn(marks[0]);   // (a ward: stand by it)
   }
-  if (m.goal === 'fetch') {   // the Exit Four rig (stand by it while it hands over) or the vault (crack it; then what turns up is loot)
+  if (m.goal === 'fetch') {   // the Exit Four rig (stand by it while it hands over), the vault (crack it), or the place it lies: then it's loot
     const t = near('ghost'); if (t) return standIn(t, 45);
-    const v = near('vault'); return v ? { k: 'vault', x: v.x, y: v.y, stand: false } : null;
+    const v = near('vault'); if (v) return { k: 'vault', x: v.x, y: v.y, stand: false };
+    const at = marks[0]; return at ? { k: at.k, x: at.x, y: at.y, stand: false } : null;   // (a pump house, a motor shed: what it's after lies there, and is picked up as loot)
   }
-  if (m.goal === 'marked' || m.goal === 'tagkill') { const t = near('tag'); return t ? { k: 'tag', x: t.x, y: t.y, stand: false } : null; }
+  if (m.goal === 'marked' || m.goal === 'tagkill') {   // to the tag where it lies, else after whoever carries it (down them and it drops)
+    if (m.goal === 'marked' && r.cargo.includes('tag')) return null;   // (got it: keep it, and keep alive)
+    const t = near('tag') || m.marks.filter(o => o.k === 'cargo' && o.n === TAG_NAME).sort((a, b) => d2(a) - d2(b))[0];
+    return t ? { k: 'tag', x: t.x, y: t.y, stand: false } : null;
+  }
   if (m.goal === 'warden') return r.wup ? { k: 'warden', x: r.wx, y: r.wy, stand: false } : null;
   if (m.goal === 'leave' && m.cargo && !r.cargo.includes(m.cargo)) return null;   // (lost what it was to leave: nothing to do)
   return standIn(marks[0]);   // hold, deliver: stand in the place (the nearest of its kind it hasn't held)
 }
 // whether its mission is something to stay out for (not plain looting and fighting, which greed already covers)
-const jobWorkable = m => m.marks.length > 0 || m.goal === 'warden' || (m.goal === 'scan' && m.at === 'warden');
+const jobWorkable = (m, r) => m.marks.length > 0 || m.goal === 'warden' || (m.goal === 'scan' && m.at === 'warden') || (m.goal === 'marked' && r.cargo.includes('tag'));
 
 async function phone(browser, n, results, server) {
   const c = await browser.newContext({ ...devices['iPhone 13'] });
@@ -291,13 +296,15 @@ async function phone(browser, n, results, server) {
     await sleep(150);
     const label = await p.textContent('#builds button.launch span').catch(() => '');
     await p.evaluate(() => { pt.last = null; });   // (this run's end-of-run summary, when it comes)
-    const before = await read();
+    const before = await read(), launches = await p.evaluate(() => brakinglight.launches);
     let tl = Date.now(), taps = 0;
     while (r.s !== 'in') {
       if (taps === 0 || Date.now() - tl > 6000) { await p.tap('#builds button.launch').catch(() => press('#builds button.launch')); taps++; tl = Date.now(); }
       if (taps > 4) throw new Error(`phone ${n}: LAUNCH did nothing (${label})`);
       await sleep(200); r = await read();
     }
+    for (const tw = Date.now(); Date.now() - tw < 5000 && await p.evaluate(() => brakinglight.launches) === launches;) await sleep(100);   // (this life's mission, not the last one's)
+    r = await read();
     const sticks = await p.evaluate(() => brakinglight.sticks); L = sticks && sticks.move; const push = sticks ? Math.min(45, sticks.r * 0.8) : 45;
     if (!L) throw new Error(`phone ${n}: no move stick in the field`);
     const start = r, t0 = Date.now(), shots = {};
@@ -317,7 +324,7 @@ async function phone(browser, n, results, server) {
       if (mDone && jobDoneAt === null) jobDoneAt = el;
       const jg = m && !mDone && el < JOBTIME ? jobGoal(m, r, d2, map) : null;   // (where its mission wants it now, if anywhere)
       const gotIt = m && !mDone && m.goal === 'fetch' && r.cargo.includes(m.cargo);   // (carrying what it came for: the lift's what's left)
-      const leave = r.hp < 45 || el > RUNTIME || gotIt || m && m.done === 'half' || (r.salvage >= GREED && !(m && !mDone && el < JOBTIME && jobWorkable(m)));
+      const leave = r.hp < 45 || el > RUNTIME || gotIt || m && m.done === 'half' || (r.salvage >= GREED && !(m && !mDone && el < JOBTIME && jobWorkable(m, r)));
       await p.evaluate(a => { pt.aimAt = a.aim; pt.spare = a.spare; }, { aim: !leave && jg && jg.shoot ? jg.shoot : null, spare: jg && jg.spare ? jg.spare : null });
       // where to: an open pad (one that won't shut before the lift comes), else the pad that opens soonest; or loot
       let g = null, mode = 'wander';
