@@ -770,7 +770,13 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (left >= c.n) {   // the lift's coming: loud, the Seal hears it far off; for a rig just through a fight the Director hushes it to
         c.n++;           // an ordinary noise (only sentries near their own posts hear it, and don't come running as for a lift)
         const hush = on.some(p => director.intensity(p) > DIRECTOR.hush);
-        { const n = { x: d.x, y: d.y, t: time, who: on[0] || null }; if (!hush) { n.loud = SEAL.call; n.lift = true; } noise.push(n); }
+        const n = { x: d.x, y: d.y, t: time, who: on[0] || null };
+        if (!hush) {   // heard far off, but only the SEAL.pull nearest sentries come running: a lift is a fight, not a crowd
+          const near = [];
+          nearSentries(d.x, d.y, SEAL.call, q => { if (q.state === 'in') near.push([dist(q, d), q]); });
+          Object.assign(n, { loud: SEAL.call, lift: true, only: new Set(near.sort((a, b) => a[0] - b[0]).slice(0, SEAL.pull).map(e => e[1])) });
+        }
+        noise.push(n);
       }
       for (const p of on) { p.ext = left; p.holding = c; c.held.add(p); c.on.set(p, left); if (p.log) p.log.held += DT; }
       if (c.seal === null && nearSentries(d.x, d.y, SEAL.W.range, q => dist(q, d) < SEAL.W.range)) c.seal = +left.toFixed(1);
@@ -1139,7 +1145,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         noiseGrid.each(t.x, t.y, Math.max(cfg.hear, SEAL.call, SEAL.vault), o => {
           if (o.who && o.who.sentry) return;
           const d = dist(o, t);
-          if (d < (o.loud || cfg.hear) && (o.lift || leashed(o)) && d < nd) { nd = d; n = o; }
+          if (d < (o.loud || cfg.hear) && (o.lift || leashed(o)) && (!o.only || o.only.has(t)) && d < nd) { nd = d; n = o; }
         });
         if (n) { t.alert = stamp(n); t.lift = !!n.lift; if (cfg.lob) t.seen = stamp(n); }
       }
