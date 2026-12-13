@@ -322,11 +322,15 @@ async function phone(browser, n, results, crews) {
     const out = { bought: [], crafted: '', equipped: false, mods: [], spent: null, note: '' };
     const money = () => p.evaluate(() => ({ s: +localStorage.rstash || 0, c: +localStorage.rcores || 0 }));
     const m0 = await money(), ws = p.locator('#workshop'), mb = p.locator('#modbench');
-    try {
+    try { await go(); } catch (e) { out.note = `stuck: ${String(e.message).split('\n')[0].slice(0, 120)}`; await p.keyboard.press('Escape').catch(() => {}); }
+    const m1 = await money(); out.spent = { s: m0.s - m1.s, c: m0.c - m1.c };
+    out.picked = await p.evaluate(() => { try { return { mods: JSON.parse(localStorage.rmods || '[]'), loadout: JSON.parse(localStorage.rloadout || '{}'), locker: JSON.parse(localStorage.rlocker || '[]') }; } catch { return null; } });
+    return out;
+    async function go() {
       const btn = p.locator('#builds .ws-btn');
-      if (!(await btn.isVisible())) { out.note = 'no WORKSHOP button on the launch screen'; return out; }
+      if (!(await btn.isVisible())) { out.note = 'no WORKSHOP button on the launch screen'; return; }
       await tapIt(btn);
-      if (!(await ws.isVisible())) { out.note = 'WORKSHOP did not open'; return out; }
+      if (!(await ws.isVisible())) { out.note = 'WORKSHOP did not open'; return; }
       for (let k = 0; k < 2; k++) {   // READY: what it can buy now (the cheapest few)
         const b = ws.locator('.card button:not([disabled])', { hasText: /^BUY: / }).first(); if (!(await b.count())) break;
         const nm = await card(b); await tapIt(b); out.bought.push(nm);
@@ -350,10 +354,7 @@ async function phone(browser, n, results, crews) {
         await tapIt(mb.locator('.x'));
       }
       if (await ws.isVisible()) await tapIt(ws.locator('.x'));
-    } catch (e) { out.note = `stuck: ${String(e.message).split('\n')[0].slice(0, 120)}`; await p.keyboard.press('Escape').catch(() => {}); }
-    const m1 = await money(); out.spent = { s: m0.s - m1.s, c: m0.c - m1.c };
-    out.picked = await p.evaluate(() => { try { return { mods: JSON.parse(localStorage.rmods || '[]'), loadout: JSON.parse(localStorage.rloadout || '{}'), locker: JSON.parse(localStorage.rlocker || '[]') }; } catch { return null; } });
-    return out;
+    }
   }
 
   let left = false, i = 0;
@@ -425,6 +426,7 @@ async function phone(browser, n, results, crews) {
       if (r.took) tookLog.push(r.took.replace(/ \[E\]$/, ''));
       const d2 = o => Math.hypot(o.x - r.x, o.y - r.y);
       // its gadget at work: an OVERCLOCK burst starting, health coming back
+      if (r.gadget) gad.id = r.gadget;   // (the one it has now: it may have picked one up)
       if (r.stim && !prev.stim) gad.stims++;
       if (r.hp > prev.hp && r.me === prev.me) gad.healed += r.hp - prev.hp;
       // its lift: standing on an open pad, the countdown started (called), hit while it holds

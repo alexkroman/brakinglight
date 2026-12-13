@@ -19,16 +19,23 @@ export function startProxy(target, prof) {
   const socks = new Set();
   let cutUntil = 0, quietUntil = 0, stalls = 0, chunks = 0;
   // one direction of one connection: each chunk leaves no sooner than the one before it (TCP keeps order)
+  // (one queue a direction, sent in order by one timer: a chunk is never written ahead of one still waiting)
   const pipe = (from, to) => {
-    let last = 0;
+    let last = 0, timer = null;
+    const q = [];
+    const drain = () => {
+      timer = null;
+      const now = Date.now();
+      while (q.length && q[0].at <= now) { const { buf } = q.shift(); if (!to.destroyed) to.write(buf); }
+      if (q.length) timer = setTimeout(drain, q[0].at - now);
+    };
     from.on('data', buf => {
       chunks++;
-      const now = Date.now();
-      let at = now + prof.rtt / 2 + (Math.random() * 2 - 1) * prof.jitter;
+      let at = Date.now() + prof.rtt / 2 + (Math.random() * 2 - 1) * prof.jitter;
       if (prof.loss && Math.random() < prof.loss) { at += prof.rto; stalls++; }
       at = Math.max(at, last, quietUntil); last = at;
-      const send = () => { if (!to.destroyed) to.write(buf); };
-      if (at <= now) send(); else setTimeout(send, at - now);
+      q.push({ at, buf });
+      if (!timer) drain();
     });
   };
   const server = net.createServer(c => {
