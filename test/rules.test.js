@@ -1009,6 +1009,26 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
   ok(w.items.length === 1, 'loot dropped later lasts its own ITEM_LIFE');
   w.dispose();
 }
+{ // a person's wreck stays till it's taken (one at a time); a bot's runs out as any loot does
+  const w = world({ seed: 44 }), P = w.addPlayer('P', false), B = w.addPlayer('B', true);
+  arena(w, P, B);
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  at(P, 500, 500); P.salvage = 5000; w.damageRaider(P, 999, null);
+  at(B, -500, 500); B.salvage = 5000; w.damageRaider(B, 999, null);
+  const mine = () => w.items.filter(it => Math.hypot(it.x - 500, it.y - 500) < 80).length, bots = () => w.items.filter(it => Math.hypot(it.x + 500, it.y - 500) < 80).length;
+  ok(mine() > 0 && bots() > 0, 'both drop their loot');
+  w.time += G.TUNE.ITEM_LIFE + 5; w.update(); w.update();
+  for (let i = 0; i < 30; i++) w.update();
+  ok(mine() > 0, 'past ITEM_LIFE, the person\'s wreck is still there');
+  ok(bots() === 0, 'and the bot\'s is gone');
+  w.deploy(P); at(P, -900, -900); P.salvage = 5000; w.damageRaider(P, 999, null);
+  const n0 = mine();
+  w.time += G.TUNE.ITEM_LIFE + 5; for (let i = 0; i < 30; i++) w.update();
+  ok(n0 > 0 && mine() === 0 && w.items.some(it => Math.hypot(it.x + 900, it.y + 900) < 80), 'a newer wreck lets the old one run out, and is kept itself');
+  w.removePlayer(P); w.time += G.TUNE.ITEM_LIFE + 5; for (let i = 0; i < 30; i++) w.update();
+  ok(w.items.length === 0, 'leaving the city lets the last one run out');
+  w.dispose();
+}
 { // the lift pads: open a while, shut, and open again somewhere else
   const w = world({ seed: 44 });
   ok(w.pads.length >= 4 && w.pads.every(d => d.at <= G.TUNE.PADS.warn && d.closeAt > d.at), `the city has its pads (${w.pads.length}), each open within ${G.TUNE.PADS.warn}s`);

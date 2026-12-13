@@ -490,6 +490,7 @@ body.ui-off #brand, body.ui-off #builds, body.ui-off #hud { display: none !impor
 #builds .v-retrieve { color: #7fc8ff; } #builds .v-record { color: #d8a0ff; } #builds .v-hold { color: #7fe0ff; } #builds .v-deliver { color: #ff9a5a; }
 #builds .v-guard { color: #8ce36a; } #builds .v-hunt { color: #ff6a4a; } #builds .v-haul { color: #e8b830; }
 #builds .mission .mission-sub { display: flex; gap: 6px; align-items: center; min-width: 0; }
+#builds .mission .mission-where { font-size: 10px; color: #7fc8ff; line-height: 1.3; }
 #builds .mission .mission-sub i { font-style: normal; font-size: 10px; color: #a89f8e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #builds .carry .crow .warn + button.mode, #builds .carry .crow .what + button.mode { margin-left: auto; }
 

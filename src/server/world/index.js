@@ -510,12 +510,16 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (keptR.length || keptM.length || keptS) events.push(['k', p.id, keptS, keptR, keptM]);
     const before = items.length;
     C.dropped(p);
+    // a person's wreck stays on the map till it's taken: its loot doesn't run out while they're away (one wreck each;
+    // the last one's loot runs out as any other once there's a newer one, or they've left the city)
+    if (!p.bot) { releaseWreck(p); p.wreckTag = ++wreckSeq; }
     for (const sl of SLOTS) if (p.kit[sl] && !sidearm(p.kit[sl])) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl], p.tiers && p.tiers[sl]);
     for (const m of p.kit.mods || []) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'd', m);
     if (p.salvage > 0) addItem(p.x + rand(-20, 20), p.y + rand(-20, 20), 's', p.salvage, 'rig');
     if (p.cores > 0) addItem(p.x + rand(-22, 22), p.y + rand(-22, 22), 'c', p.cores);
     for (const r of p.relics) addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'r', r);
     for (const m of mats) addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'm', m);
+    if (p.wreckTag) for (let i = before; i < items.length; i++) items[i].keep = p.wreckTag;
     p.salvage = 0; p.cores = 0; p.relics = []; p.mats = [];
     // revenge: a person downing the rig that last downed them (their rival) gets REVENGE_PAY on top of the bounty
     const revenge = !!(src && !src.sentry && !src.bot && src.rival === p);
@@ -1886,10 +1890,17 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     if (removed) { items = items.filter(x => !x._gone); ver.items++; }
   }
+  // p's kept wreck, let go: what's left of it runs out from now as any loot does
+  let wreckSeq = 0;
+  function releaseWreck(p) {
+    if (!p.wreckTag) return;
+    for (const it of items) if (it.keep === p.wreckTag) { it.keep = 0; it.born = time; }
+    p.wreckTag = 0;
+  }
   // loot nobody takes is gone after a while (the city would fill up with it)
   function expireItems() {
     const n = items.length;
-    items = items.filter(it => { if (!(time - (it.born ??= time) >= T.ITEM_LIFE)) return true; it._gone = true; return false; });
+    items = items.filter(it => { if (it.keep || !(time - (it.born ??= time) >= T.ITEM_LIFE)) return true; it._gone = true; return false; });
     if (items.length !== n) ver.items++;
   }
 
@@ -2082,6 +2093,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function removePlayer(p) {
     if (!players[p.id]) return;
     if (p.state === 'in') endLife(p, 'left');
+    releaseWreck(p);
     dropDrone(p); p.state = 'gone';
     const i = rs.indexOf(p); if (i >= 0) rs.splice(i, 1);
     delete players[p.id]; ids.give(p.id);

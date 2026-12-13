@@ -412,7 +412,7 @@ export function makeContracts(ctx) {
     if (!spots) return [];
     const t = ctx.time(), out = [{ k: 'ghost', x: ghost.x, y: ghost.y, n: 'EXIT FOUR', v: Math.round(((ghost.aim % 6.283) + 6.283) % 6.283 * 10), on: ghost.path.length > 0 }];
     if (hauler.on) out.push({ k: 'hauler', x: hauler.x, y: hauler.y, n: hauler.name, v: Math.max(1, Math.round(100 * hauler.hp / hauler.hpMax)), on: t - hauler.hitT < 2 });
-    else if (hauler.from && Number.isFinite(hauler.nextT)) out.push({ k: 'haulgate', x: hauler.from.x, y: hauler.from.y, n: hauler.runs % 2 === 0 ? 'WATER TRUCK' : 'COPPER CART', v: 0, on: false });
+    else if (hauler.from && Number.isFinite(hauler.nextT) && !ctx.closing()) out.push({ k: 'haulgate', x: hauler.from.x, y: hauler.from.y, n: hauler.runs % 2 === 0 ? 'WATER TRUCK' : 'COPPER CART', v: 0, on: false });
     for (const r of spots.relay) out.push({ k: 'relay', x: r.x, y: r.y, n: 'RELAY ROOM', v: r.id, on: !!r.by });
     out.push({ k: 'wreck', x: spots.wreck.x, y: spots.wreck.y, n: 'THE OLD FRAME', v: spots.wreck.cords, on: false });
     out.push({ k: 'crate', x: spots.crate.x, y: spots.crate.y, n: 'THE CRATE', v: spots.crate.held.length, on: false });
@@ -430,8 +430,8 @@ export function makeContracts(ctx) {
     bodies: () => [...(hauler && hauler.on ? [hauler] : []), ...wards()],
     // no hauler on the road (the tests' bare arenas: a truck driving through a duel isn't what they measure)
     quiet() { if (hauler) { if (hauler.on) stopHauler(); hauler.nextT = Infinity; hauler.quiet = true; } },
-    // seconds till the next hauler sets out (0: one's on the road, or none is coming), and whether it's the water truck
-    get haulIn() { return !hauler || hauler.on || !Number.isFinite(hauler.nextT) ? 0 : Math.max(1, Math.ceil(hauler.nextT - ctx.time())); },
+    // seconds till the next hauler sets out (0: one's on the road, or none is coming: the city's closing sends none), and whether it's the water truck
+    get haulIn() { return !hauler || hauler.on || !Number.isFinite(hauler.nextT) || ctx.closing() ? 0 : Math.max(1, Math.ceil(hauler.nextT - ctx.time())); },
     get haulWater() { return !!hauler && hauler.runs % 2 === 0; },
     get ghost() { return ghost; }, get hauler() { return hauler; }, get spots() { return spots; }, get shared() { return shared; },
     // a bot's errand for its contract: where to go, and whether to stand there (null: nothing to do for it now)

@@ -233,6 +233,11 @@ test('GUARD: every guard mission takes its seconds by the thing, and the Seal co
   assert.ok(Math.abs(CS.haulIn - 42) <= 1, `the next hauler is ${CS.haulIn} s off`);
   CS.hauler.nextT = s.time; s.update();
   assert.ok(CS.hauler.on && CS.haulIn === 0, 'on the road: nothing to count down');
+  // the city closing: none sets out, so no countdown and no place to wait for one
+  CS.hurtHauler(CS.hauler, 1e5, null); CS.hauler.nextT = s.time + 42;
+  assert.ok(CS.haulIn > 0 && CS.marks().some(k => k.k === 'haulgate'), 'between runs: a countdown and where it sets out');
+  s.evacuate(60);
+  assert.ok(CS.haulIn === 0 && !CS.marks().some(k => k.k === 'haulgate'), 'closing: neither');
   s.dispose();
 });
 
