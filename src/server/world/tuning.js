@@ -146,7 +146,7 @@ if (process.env.WORLD_SIZE) T.SIZE = +process.env.WORLD_SIZE;
 if (process.env.WORLD_RIGS) T.RIGS = +process.env.WORLD_RIGS;
 
 export const CALL_ARM = 1;
-export const SEARCH_TIME = 1;
+export const SEARCH_TIME = 2.5;   // seconds standing at a crate to search it (a vault: VAULT_TIME)
 export const SEARCH_R = 80;
 export const PICKUP_R = 64;
 export const GRAB = 72;

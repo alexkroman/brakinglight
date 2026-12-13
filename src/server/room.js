@@ -164,7 +164,7 @@ export class WorldRoom extends Room {
     near.clear();
     for (let i = 0; i < evs.length; i++) {
       const e = evs[i];
-      if (e[0] === 'f') feed.push(i);
+      if (e[0] === 'f' || e[0] === 'L') feed.push(i);   // (L: a wreck with loot on it, told as far as the news)
       else if (PLACED.has(e[0])) { near.addAt(e[1], e[2], i); binInvolved(about, e, i); }
       else bin(own, e[1], i);
     }

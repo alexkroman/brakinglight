@@ -469,6 +469,21 @@ const job = () => {
 // your rival (the rig that last downed you: down it for REVENGE_PAY) and your wreck (where you went down: your dropped
 // loot stays there till it's taken, and your next runs mark it)
 let rival = null, wreck = null, watchRival = false;
+// other rigs' wrecks nearby with loot on them (event L): marked till seen empty or their loot runs out, the nearest few
+let wrecks = [];
+const WRECK_COL = '#e0c080';   // (a rig's wreck: sandy, apart from your own's orange)
+const WRECKS_MAX = 3;
+const liveWrecks = self => {
+  if (self.s !== 'in') return [];
+  const t = performance.now();
+  wrecks = wrecks.filter(w => {
+    if (t - w.t > S.ITEM_LIFE * 1000) return false;
+    if (Math.hypot(w.x - self.x, w.y - self.y) >= 300) return true;
+    let any = false; room.state.items.forEach(it => { if (!any && Math.hypot(it.x - w.x, it.y - w.y) < 60) any = true; });
+    return any;
+  });
+  return wrecks.map(w => [w, Math.hypot(w.x - self.x, w.y - self.y)]).sort((a, b) => a[1] - b[1]).slice(0, WRECKS_MAX).map(a => a[0]);
+};
 const isRival = p => !!(rival && p && p.id === rival.id && p.name === rival.name);
 // whether to mark your wreck on this run: there's one, and it isn't seen empty (near it, with no loot left lying there)
 const wreckLeft = self => {
@@ -1235,6 +1250,10 @@ class Battle {
     const U = this.U, now = this.now, near = (x, y) => Math.hypot(x - this.camX, y - this.camY) < 700;
     for (const e of evs || []) {
       const [k, x, y] = e;
+      if (k === 'L') {   // a wreck with loot on it, somewhere near: not your own (that's marked as YOUR WRECK)
+        if (e[3] !== me) { wrecks = wrecks.filter(w => w.id !== e[3]); wrecks.push({ x, y, id: e[3], t: performance.now() }); }
+        continue;
+      }
       if (k === 'b') {
         const [, , , a, speed, range, who, crit] = e;
         const sh = room.state.players.get(String(who)), seal = !sh && room.state.sentries.has(String(who));
@@ -2272,6 +2291,12 @@ class Battle {
           edgeLabel(`YOUR WRECK ${Math.round(Math.hypot(wreck.x - self.x, wreck.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 7 : my - 5 - EH, '#ff9a5a', '#ff9a5a');
         }
       }
+      for (const wr of liveWrecks(self)) {   // other rigs' wrecks with loot on them: a race to get there first
+        const at9 = edge(P(wr.x) + ox, P(wr.y) + oy, 5, 6); if (!at9) continue;
+        const [mx, my] = at9;
+        fillR(c, mx - 3, my - 3, 7, 7, '#0b0a08'); fillR(c, mx - 2, my - 2, 5, 5, WRECK_COL); fillR(c, mx - 1, my - 1, 1, 1, '#0b0a08'); fillR(c, mx + 1, my + 1, 1, 1, '#0b0a08');
+        edgeLabel(`WRECK ${Math.round(Math.hypot(wr.x - self.x, wr.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 6 : my - 5 - EH, WRECK_COL, WRECK_COL);
+      }
       // contracts: where your step is (the nearest, or every relay you still need), and every rig carrying cargo
       for (const m of contractMarks(st, self)) {
         const at8 = edge(P(m.x) + ox, P(m.y) + oy, 6, 7); if (!at8) continue;
@@ -2321,6 +2346,7 @@ class Battle {
       if (S.does(self.gadget) === 'scanner') for (const p of players) if (p.s === 'in' && p.id !== me && Math.hypot(p.x - self.x, p.y - self.y) <= scanR * S.sensorMult(self.gt)) dot(p.x, p.y, 1, blink ? '#ff3a2a' : '#7a1a10');
       for (const p of players) if (p.s === 'in' && crewmate(p)) { dot(p.x, p.y, 2, '#0b0a08', 1, true); dot(p.x, p.y, 1, CREW_COL, 1, true); }
       for (const m of contractMarks(st, self, true)) { dot(m.x, m.y, 2, '#0b0a08', 1, true); dot(m.x, m.y, 1, markCol(m, blink), 1, true); }
+      for (const wr of liveWrecks(self)) { dot(wr.x, wr.y, 2, '#0b0a08', 1, true); dot(wr.x, wr.y, 1, WRECK_COL, 1, true); }
       if (wreckLeft(self)) { dot(wreck.x, wreck.y, 2, '#0b0a08', 1, true); dot(wreck.x, wreck.y, 1, '#ff9a5a', 1, true); }
       dot(sp.rx, sp.ry, 2, '#0b0a08'); dot(sp.rx, sp.ry, 1, '#fff');
       if (aimA !== null) { const [X, Y] = mm(sp.rx, sp.ry); fillR(mc, X + Math.round(Math.cos(aimA) * 3), Y + Math.round(Math.sin(aimA) * 3), 1, 1, '#fff', 0.8); }

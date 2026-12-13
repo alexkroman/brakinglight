@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import * as G from '../src/server/world/index.js';
 import * as L from '../src/shared/lore.js';
 import * as S from '../src/shared/sim.js';
+import { SEARCH_TIME } from '../src/server/world/tuning.js';
+const SRCH = SEARCH_TIME + 0.2, SRCH_N = Math.ceil(30 * SRCH);   // (long enough to search a crate)
 
 await G.init();
 // a small world with no bots and (unless asked for) none of the Seal's sentries: they have their own tests
@@ -55,14 +57,14 @@ ok(b.killerId === 0 && b.killer === '', 'launching again clears the previous kil
 // loot
 fresh(); park(a, 0, 0); park(b, 900, 900); park(c, -900, 900);
 g.crates = [{ x: 0, y: 0, open: false, t: 0 }];
-run(1.2, () => { park(a, 0, 0); park(b, 900, 900); park(c, -900, 900); });
-ok(g.crates[0].open && a.salvage > 0, 'searching a crate for 1s opens it and pays salvage');
+run(SRCH, () => { park(a, 0, 0); park(b, 900, 900); park(c, -900, 900); });
+ok(g.crates[0].open && a.salvage > 0, 'searching a crate for SEARCH_TIME opens it and pays salvage');
 // ordinary crates drop gear rarely (~GEAR_CHANCE, ARC Raiders style) instead of flooding every crate
 {
   let gearCrates = 0, hiTier = 0;
   for (let i = 0; i < 80; i++) {
     g.items = []; g.crates = [{ x: 0, y: 0, open: false, t: 0 }];
-    run(1.2, () => { park(a, 0, 0); park(b, 900, 900); park(c, -900, 900); });
+    run(SRCH, () => { park(a, 0, 0); park(b, 900, 900); park(c, -900, 900); });
     const gs = g.items.filter(it => it.k === 'g');
     if (gs.length) gearCrates++;
     if (gs.some(it => it.t > 1)) hiTier++;
@@ -139,7 +141,7 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   const hold = () => { at(A, 0, 0); at(B, 600, 0); at(C, -600, 0); };
   const step = (s, f = hold) => { for (let i = 0; i < 30 * s; i++) { f(); g3.update(); } };
-  g3.crates = [{ x: 0, y: 0, open: false, t: 0 }]; step(1.2);
+  g3.crates = [{ x: 0, y: 0, open: false, t: 0 }]; step(SRCH);
   ok(A.salvage >= G.TUNE.CRATE_SALVAGE[0], `searching a crate gives salvage (A carries ${A.salvage})`);
   B.salvage = S.POCKET + 70; g3.damageRaider(B, 999, C); const kept = g3.events.find(e => e[0] === 'k' && e[1] === B.id); g3.update();
   ok(B.salvage === 0 && g3.items.some(i => i.k === 's' && i.v === 70), 'a downed drone drops the salvage it carried');
@@ -196,8 +198,8 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
   const others = Object.values(g7.players).filter(p => p !== A);
   const hold = () => others.forEach((p, i) => at(p, -1400 + i * 40, -1400));
   const crate = g7.crates.find(c => !c.vault && c !== vaults[0]);
-  for (let i = 0; i < 30 * 1.2; i++) { at(A, crate.x, crate.y); hold(); g7.update(); }
-  ok(crate.open && !g7.items.some(i => i.k === 'r'), 'an ordinary crate opens in about a second and holds no relic');
+  for (let i = 0; i < SRCH_N; i++) { at(A, crate.x, crate.y); hold(); g7.update(); }
+  ok(crate.open && !g7.items.some(i => i.k === 'r'), 'an ordinary crate opens in SEARCH_TIME and holds no relic');
   const v = vaults[0]; let loud = false;
   for (let i = 0; i < 30 * 2; i++) { at(A, v.x, v.y); hold(); g7.update(); loud = loud || g7.events.some(e => e[0] === 'f' && /CRACKING A VAULT/.test(e[3])); }
   ok(!v.open && loud, 'a vault takes longer, and everyone near hears it being cracked');
@@ -340,7 +342,7 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g.update(); } };
   const hold = () => { at(A, 0, 0); at(B, 900, 900); };
-  g.crates = [{ x: 40, y: 0, open: false, t: 0 }]; step(1.2, hold);
+  g.crates = [{ x: 40, y: 0, open: false, t: 0 }]; step(SRCH, hold);
   ok(g.crates[0].open, 'a crate 40 away gets searched');
   g.crates = []; g.items = [{ id: 9101, x: 0, y: 36, k: 's', v: 20 }, { id: 9102, x: -65, y: 0, k: 'g', v: 'rifle' }]; const s0 = A.salvage; step(0.2, hold);
   ok(A.salvage === s0 + 20 && A.offer && A.offer.id === 9102, 'salvage 36 away is scooped up, and gear 65 away is offered');
@@ -596,7 +598,7 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
   ok(b1.calm < b1.calm0 && b1.calmProg, `equipping gear pulls bot calm forward (${b1.calm0} -> ${b1.calm})`);
   gp.crates = [{ x: 0, y: 0, open: false, t: 0 }];
   const calmBeforeCrate = b1.calm;
-  for (let i = 0; i < 36; i++) { at(b1, 0, 0); at(b2, 1200, 1200); gp.update(); }
+  for (let i = 0; i < SRCH_N; i++) { at(b1, 0, 0); at(b2, 1200, 1200); gp.update(); }
   ok(gp.crates[0].open && b1.calm < calmBeforeCrate, `opening a crate shaves more calm (${calmBeforeCrate} -> ${b1.calm})`);
   ok(b2.calm === Infinity, 'a pacifist bounty bot stays calm');
   gp.dispose();
@@ -982,7 +984,7 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
   arena(w, P);
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   w.crates = [{ x: 0, y: 0, open: false, t: 0 }];
-  for (let i = 0; i < 36; i++) { at(P, 0, 0); w.update(); }
+  for (let i = 0; i < SRCH_N; i++) { at(P, 0, 0); w.update(); }
   const cr = w.crates[0];
   ok(cr.open && cr.back >= G.TUNE.CRATE_BACK[0] && cr.back <= G.TUNE.CRATE_BACK[1], `an opened crate is due back in CRATE_BACK (${cr.back | 0}s)`);
   w.time = cr.openT + cr.back + 1;
@@ -990,7 +992,7 @@ ok([a, b, c].every(p => p.state === 'in') && a.kit.weapon === 'scatter' && b.kit
   ok(cr.open, 'it stays open while a rig is near it');
   for (let i = 0; i < 45; i++) { at(P, 1500, 1500); w.update(); }
   ok(!cr.open && cr.t === 0, 'once nobody is near it fills up again');
-  for (let i = 0; i < 36; i++) { at(P, 0, 0); w.update(); }
+  for (let i = 0; i < SRCH_N; i++) { at(P, 0, 0); w.update(); }
   ok(cr.open, 'and can be searched again');
   w.dispose();
 }
@@ -1415,12 +1417,12 @@ test('contracts: a guard by the hauler brings the Seal down on it, and a downed 
   assert.ok(C.hauler.nextT - w.time <= 20, 'taking the job calls the next run soon');
   C.hauler.nextT = w.time; w.update();
   const h = C.hauler;
-  for (let i = 0; i < 30 * 25 && h.on; i++) { Object.assign(p, { x: h.x + 300, y: h.y, dx: 0, dy: 0, hp: 100, ar: 100 }); w.update(); }
+  let was = 0;   // (how far the guard got while it was on the road: the pack may down it first)
+  for (let i = 0; i < 30 * 25 && h.on; i++) { Object.assign(p, { x: h.x + 300, y: h.y, dx: 0, dy: 0, hp: 100, ar: 100 }); w.update(); if (h.on) was = p.cprog; }
   assert.ok(w.sentries.some(s => s.raid === h), 'the Seal sends a pack at it');
   assert.ok(h.hp < h.hpMax || !h.on, 'and the pack fires on it');
-  const was = p.cprog;
   if (h.on) C.hurtHauler(h, 1e4, w.sentries.find(s => s.raid === h));
   w.update();
-  assert.ok(!h.on && p.cprog === 0 && was > 0 && !p.cmet, 'it went down: the count starts over');
+  assert.ok(!h.on && p.cprog === 0 && was > 0 && !p.cmet, `it went down: the count starts over (on ${h.on} cprog ${p.cprog} was ${was} met ${p.cmet})`);
   w.dispose();
 });

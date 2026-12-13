@@ -524,6 +524,8 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     // revenge: a person downing the rig that last downed them (their rival) gets REVENGE_PAY on top of the bounty
     const revenge = !!(src && !src.sentry && !src.bot && src.rival === p);
     events.push(['x', p.x | 0, p.y | 0, src ? src.id : 0, p.id, revenge ? 1 : 0, items.length - before]);   // (the last: how much it dropped, for the wreck marker)
+    // a wreck with loot on it, told as far as the news goes (a phone points at it: whoever's near makes a run for it)
+    if (items.length > before) events.push(['L', p.x | 0, p.y | 0, p.id]);
     say(`${by} DOWNED ${p.name}`, p);
     if (src && !src.sentry) { src.kills++; src.bounty += S.KILL_BOUNTY; events.push(['p', src.id, `+${S.KILL_BOUNTY} BOUNTY`, '#e8b830']); bountyCheck(src, 'kill'); shaveCalm(src, 0, true); onKillPerks(src); }
     if (revenge) { src.rival = null; src.bounty += S.REVENGE_PAY; events.push(['p', src.id, `REVENGE +${S.REVENGE_PAY}`, '#ff5a3a']); }
