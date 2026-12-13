@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import * as G from '../src/server/world/index.js';
+import { SEARCH_TIME } from '../src/server/world/tuning.js';
 
 await G.init();
 const g = G.createWorld({ withSeal: false, bots: 0, size: 4000 }); g.start();
@@ -35,7 +36,7 @@ ok(d.hp < 100, `the shot flies on through them to the rig behind (D hp ${d.hp | 
 // a crate one crewmate opens pays every crewmate in the field
 for (const p of [a, b, c, d]) { p.salvage = 0; p.hp = 100; }
 g.crates = [{ x: 0, y: 0, open: false, t: 0 }];
-for (let i = 0; i < 40; i++) { park(a, 0, 0); park(b, 900, 900); park(c, -900, 900); park(d, 900, -900); g.update(); }
+for (let i = 0; i < Math.ceil(30 * (SEARCH_TIME + 0.2)); i++) { park(a, 0, 0); park(b, 900, 900); park(c, -900, 900); park(d, 900, -900); g.update(); }   // (as long as a search takes)
 ok(g.crates[0].open && a.salvage > 0, 'the crewmate at the crate gets its salvage');
 ok(b.salvage === a.salvage, `the rest of the crew gets the same (${a.salvage} / ${b.salvage})`);
 ok(c.salvage === 0 && d.salvage === 0, 'nobody outside the crew does');
