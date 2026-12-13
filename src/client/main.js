@@ -2414,9 +2414,9 @@ class Battle {
       : lj0 && lj0.goal === 'scan' && (lj0.at === 'sentry' || lj0.at === 'rig') && !self.tk ? [lj0.at === 'rig' ? 'NO RIG NEAR: GO HUNTING' : `NO ${(lj0.kind || 'SENTRY').toUpperCase()} IN THE CITY YET`, '#ffd27a']
       : haulDue ? [`THE ${st.haulW ? 'WATER TRUCK' : 'COPPER CART'} SETS OUT IN ${clockOf(haulDue)}`, '#7fc8ff']
       : pad && pad.call && padFar <= 900 ? [`LIFT CALLED · ${padFar}M`, '#bff8ff']
-      : gotStepCargo(lj0, myCargo) ? ['NOW: A GREEN PAD', '#7fe0ff']   // (got it: what's left is the lift)
+      : gotStepCargo(lj0, myCargo) ? ['NOW: THE LIFT', '#7fe0ff']   // (got it: what's left is the lift)
       : myCargo.includes('tag') ? ['YOU HAVE THE TAG: EVERYONE SEES YOU', blink ? '#ff5a3a' : '#ffd27a']
-      : firstRun() ? [launchedJob && launchedJob.type && launchedJob.type !== 'haul' && !jobDone ? 'MISSION → GREEN PAD' : 'LOOT → GREEN PAD', '#d8c8a8'] : ['', ''];
+      : firstRun() ? [launchedJob && launchedJob.type && launchedJob.type !== 'haul' && !jobDone ? 'MISSION → LIFT' : 'LOOT → LIFT', '#d8c8a8'] : ['', ''];
     const myMods = live ? S.cleanMods(self.mods) : [], curW = live ? S.weaponStats(self.weapon, myMods) : null;
     const tierMap = { [self.weapon]: self.wt || 1, [self.armor]: self.at || 1, [self.gadget]: self.gt || 1 }, meFx = S.rigModEffects(activeRigMods);
     const kitRows = live && GEAR[self.weapon] ? [self.weapon] : [];   // (just the gun and its ammo: armor is the blue bar, the rest is on the loot card)
