@@ -1387,8 +1387,7 @@ class Battle {
       else if (k === 'f') (this.news ||= []).push({ text: e[3], t: now });   // news from near you: a kill, a lift, a vault
       else if (k === 'l' && e[1] === me) {
         jobDone = false; declined = new Set(); autoSent.clear(); launchedJob = S.bountyById(e[4]) || null; launches++;
-        if (launchedJob && launchedJob.contract) { this.floater(`CONTRACT: ${launchedJob.name}`, '#7fe0ff'); showToast(launchedJob.brief, '#bfe8ff', null, 7000); }
-        else if (launchedJob) this.floater(`BOUNTY: ${launchedJob.desc}`, '#ffd27a');
+        if (launchedJob && launchedJob.contract) showToast(launchedJob.brief, '#bfe8ff', null, 7000);   // (no title floated over your rig: the mission line says it)
         if (e[3]) {
           const used = new Set(SLOTS.map(sl => loadout[sl]).filter(Boolean));
           locker = locker.filter(it => !used.has(it.uid));
