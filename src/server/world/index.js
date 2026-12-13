@@ -794,7 +794,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function extract(p, bonus = 0) {
     const mats = p.mats || [], matVal = mats.reduce((sum, id) => sum + S.matPay(id, p.side), 0);
     p.salvage += bonus; const rawSalvage = p.salvage; p.banked = rawSalvage + matVal; p.bankedRelics = p.relics.length; p.bankedMats = mats.length; p.bankedCores = p.cores || 0;
-    p.carry = keepable(p.kit); p.carryTiers = keepableTiers(p.kit, p.tiers); p.modPick = null;
+    p.carry = keepable(p.kit); p.carryTiers = keepableTiers(p.kit, p.tiers); p.modPick = null; p.later?.delete('mods');   // back to the mods it got out with
     bountyCheck(p, 'out');
     C.out(p);
     const j = p.job;
@@ -2087,6 +2087,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function input(p, type, d, now = false) {
     if (!p || !d || typeof d !== 'object') return;
     if (LOADOUT.has(type) && p.state === 'in' && !p.bot && !now) { (p.later ||= new Map()).delete(type); p.later.set(type, d); return; }
+    if (LOADOUT.has(type) && !now) p.later?.delete(type);   // a choice made between runs replaces one queued from the field (else the stale one wins at launch)
     if (type === 'input') {
       let dx = Number.isFinite(+d.dx) ? +d.dx : 0, dy = Number.isFinite(+d.dy) ? +d.dy : 0; const l = Math.hypot(dx, dy);
       if (l > 1) { dx /= l; dy /= l; }
