@@ -1383,7 +1383,7 @@ test('contracts: scan, fetch, hold, leave and escort each get done in the city',
   run(0.2, () => put(t, off));
   assert.ok(t.cp > 0 && t.cpd, 'stepping off runs the count back down, and the phone is told so');
   run(3.2, () => put(t, C.spots.crate));
-  assert.ok(t.cmet && C.spots.crate.held.length === 1, "Kade's thread goes in the crate at the east door");
+  assert.ok(t.cmet && C.spots.crate.held.length === 1, "Kade's thread goes in the crate at the lift door");
   const u = go('U', 'clear'); u.relics = ['A DOG TAG'];
   const away = { x: C.spots.crate.x - 900, y: C.spots.crate.y };
   run(1, () => { put(u, C.spots.crate); put(t, away); });
