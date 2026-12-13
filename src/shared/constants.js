@@ -65,7 +65,7 @@ export const WARDEN_NAMES = ['WARDEN-04', 'WARDEN-07', 'WARDEN-11', 'WARDEN-14']
 export const KILL_BOUNTY = 100;
 // whoever downs a person becomes their rival: downing that rig later (in this run or a later one) pays this on top
 export const REVENGE_PAY = 150;
-// loot left on the ground is gone after this long (the server's ITEM_LIFE; your wreck shows on your next run until then)
+// loot left on the ground is gone after this long (the server's ITEM_LIFE): all but a person's own last wreck, which stays till taken
 export const ITEM_LIFE = 150;
 
 // standing with each buyer (Hale for Nine, Ixil for the camp): independent per buyer ("nobody asks who you fly for").

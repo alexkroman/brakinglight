@@ -68,6 +68,7 @@ export const TXT = {
   MID: 2,      // what you act on: rigs' names, threats, your mission's places, the edge markers, damage numbers
   SMALL: 1.5,  // the scenery: place names, crate hints, things far off (dimmed too)
 };
+const SQ_W = 7;   // a label's square, in glyph px: 5 wide and a gap of 2
 export class TextLayer {
   constructor(parent) {
     this.canvas = document.createElement('canvas');
@@ -102,18 +103,20 @@ export class TextLayer {
     else { if (x0 < d[0]) d[0] = x0; if (y0 < d[1]) d[1] = y0; if (x1 > d[2]) d[2] = x1; if (y1 > d[3]) d[3] = y1; }
   }
   sc(size) { return Math.max(1, Math.round(size * this.dpr)); }   // device px per glyph pixel (whole, so the glyphs stay crisp)
-  // a string's box in art px at a size: [width, height] (the height counts the drop shadow)
-  box(s, size) { const sc = this.sc(size), n = clean(s).length; return [n ? (n * 4 - 1) * sc / this.kx : 0, 6 * sc / this.ky]; }
-  // x, y in screen art px (y the top); align as canvasText; bg: a plate behind it (colour, alpha)
-  text(s, x, y, size, col, align = 'left', alpha = 1, bg = null) {
+  // a string's box in art px at a size: [width, height] (the height counts the drop shadow); sq: with a square ahead of it
+  box(s, size, sq = false) { const sc = this.sc(size), n = clean(s).length; return [n ? ((n * 4 - 1) + (sq ? SQ_W : 0)) * sc / this.kx : 0, 6 * sc / this.ky]; }
+  // x, y in screen art px (y the top); align as canvasText; bg: a plate behind it (colour, alpha); sq: a colour, drawn
+  // as a square ahead of the text at the text's own size (what it stands for: the colour of its dot on the minimap)
+  text(s, x, y, size, col, align = 'left', alpha = 1, bg = null, sq = '') {
     s = clean(s); if (!s) return;
-    const sc = this.sc(size), w = s.length * 4 * sc - sc, c = this.ctx;
+    const sc = this.sc(size), pre = sq ? SQ_W * sc : 0, w = s.length * 4 * sc - sc + pre, c = this.ctx;
     const X = Math.round(x * this.kx - (align === 'center' ? w / 2 : align === 'right' ? w : 0)), Y = Math.round(y * this.ky);
     this.mark(X - 2 * sc, Y - sc, X + w + 2 * sc, Y + 6 * sc);
     if (bg) { c.globalAlpha = alpha * bg[1]; c.fillStyle = bg[0]; c.fillRect(X - 2 * sc, Y - sc, w + 4 * sc, 7 * sc); }
     c.globalAlpha = alpha;
-    c.drawImage(textPic(s, sc, '#000'), X + sc, Y + sc);
-    c.drawImage(textPic(s, sc, col), X, Y);
+    if (sq) { c.fillStyle = '#000'; c.fillRect(X, Y, 5 * sc, 5 * sc); c.fillStyle = sq; c.fillRect(X + sc, Y + sc, 3 * sc, 3 * sc); }
+    c.drawImage(textPic(s, sc, '#000'), X + pre + sc, Y + sc);
+    c.drawImage(textPic(s, sc, col), X + pre, Y);
     c.globalAlpha = 1;
   }
 }

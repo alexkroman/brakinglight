@@ -243,7 +243,7 @@ export function makeContracts(ctx) {
     const v = spots.vault;
     if (v && v.open) for (const p of ctx.field()) {
       const j = stepOf(p);
-      if (!j || j.goal !== 'fetch' || j.at !== 'vault' || !j.cargo || p.cargo.includes(j.cargo) || dist(p, v) > CT.NEAR * 2 || ctx.blocked(p, v)) continue;
+      if (!j || j.goal !== 'fetch' || j.at !== 'vault' || !j.cargo || p.cargo.includes(j.cargo) || dist(p, v) > CT.NEAR * 2 || (dist(p, v) > CT.NEAR && ctx.blocked(p, v))) continue;   // (right by it: its own wall may stand in the line)
       if (cargoOut(j.cargo)) continue;
       ctx.addItem(p.x, p.y, 'q', j.cargo);   // (at its feet: the vault's own front can be against a wall)
     }
@@ -412,7 +412,7 @@ export function makeContracts(ctx) {
     if (!spots) return [];
     const t = ctx.time(), out = [{ k: 'ghost', x: ghost.x, y: ghost.y, n: 'EXIT FOUR', v: Math.round(((ghost.aim % 6.283) + 6.283) % 6.283 * 10), on: ghost.path.length > 0 }];
     if (hauler.on) out.push({ k: 'hauler', x: hauler.x, y: hauler.y, n: hauler.name, v: Math.max(1, Math.round(100 * hauler.hp / hauler.hpMax)), on: t - hauler.hitT < 2 });
-    else if (hauler.from && Number.isFinite(hauler.nextT)) out.push({ k: 'haulgate', x: hauler.from.x, y: hauler.from.y, n: hauler.runs % 2 === 0 ? 'WATER TRUCK' : 'COPPER CART', v: 0, on: false });
+    else if (hauler.from && Number.isFinite(hauler.nextT) && !ctx.closing()) out.push({ k: 'haulgate', x: hauler.from.x, y: hauler.from.y, n: hauler.runs % 2 === 0 ? 'WATER TRUCK' : 'COPPER CART', v: 0, on: false });
     for (const r of spots.relay) out.push({ k: 'relay', x: r.x, y: r.y, n: 'RELAY ROOM', v: r.id, on: !!r.by });
     out.push({ k: 'wreck', x: spots.wreck.x, y: spots.wreck.y, n: 'THE OLD FRAME', v: spots.wreck.cords, on: false });
     out.push({ k: 'crate', x: spots.crate.x, y: spots.crate.y, n: 'THE CRATE', v: spots.crate.held.length, on: false });
@@ -430,8 +430,8 @@ export function makeContracts(ctx) {
     bodies: () => [...(hauler && hauler.on ? [hauler] : []), ...wards()],
     // no hauler on the road (the tests' bare arenas: a truck driving through a duel isn't what they measure)
     quiet() { if (hauler) { if (hauler.on) stopHauler(); hauler.nextT = Infinity; hauler.quiet = true; } },
-    // seconds till the next hauler sets out (0: one's on the road, or none is coming), and whether it's the water truck
-    get haulIn() { return !hauler || hauler.on || !Number.isFinite(hauler.nextT) ? 0 : Math.max(1, Math.ceil(hauler.nextT - ctx.time())); },
+    // seconds till the next hauler sets out (0: one's on the road, or none is coming: the city's closing sends none), and whether it's the water truck
+    get haulIn() { return !hauler || hauler.on || !Number.isFinite(hauler.nextT) || ctx.closing() ? 0 : Math.max(1, Math.ceil(hauler.nextT - ctx.time())); },
     get haulWater() { return !!hauler && hauler.runs % 2 === 0; },
     get ghost() { return ghost; }, get hauler() { return hauler; }, get spots() { return spots; }, get shared() { return shared; },
     // a bot's errand for its contract: where to go, and whether to stand there (null: nothing to do for it now)
@@ -455,6 +455,7 @@ export function makeContracts(ctx) {
         if (j.at === 'ghost') return { x: ghost.x, y: ghost.y, stand: dist(b, ghost) < CT.NEAR * 0.6 };
         const lying = ctx.items().filter(it => it.k === 'q' && it.v === j.cargo).sort((a, c) => dist(b, a) - dist(b, c))[0];
         if (lying) return { x: lying.x, y: lying.y, stand: false };
+        if (cargoOut(j.cargo)) return null;   // (another rig has it in its bag: none turns up at the vault while it does)
         if (j.at === 'vault' && spots.vault) return spots.vault.open ? { x: spots.vault.x, y: spots.vault.y, stand: dist(b, spots.vault) < CT.NEAR }   // (cracked already: what it's after turns up there)
           : { x: spots.vault.x, y: spots.vault.y, stand: dist(b, spots.vault) < 18, crate: spots.vault };
         return null;

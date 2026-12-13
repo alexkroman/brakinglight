@@ -33,7 +33,7 @@ export class Rig {
     this.hp = 100; this.ar = 0; this.tgt = null; this.foe = undefined; this.rival = undefined;
     this.hurtT = -9; this.hitT = -9; this.lastHurtBy = undefined; this.hitBy = undefined; this.killer = undefined; this.killerId = undefined; this.kills = 0;
     // the run: loot, the bag, the bank, its log
-    this.relics = []; this.mats = []; this.salvage = 0; this.cores = undefined; this.ext = undefined; this.offer = undefined; this.bounty = undefined;
+    this.relics = []; this.mats = []; this.salvage = 0; this.cores = undefined; this.ext = undefined; this.offer = undefined; this.bounty = undefined; this.wreckTag = 0;   // (wreckTag: which kept wreck on the ground is this person's)
     this.banked = undefined; this.bankedCores = undefined; this.bankedRelics = undefined; this.bankedMats = undefined; this.sentriesDowned = undefined; this.wardensDowned = undefined;
     this.crateT = undefined; this.cargo = undefined; this.cWard = undefined; this.log = undefined; this.day = undefined;
     this.fullT = undefined; this.cleanT = undefined;   // (when it was last told its bag's full / not with a rig down)

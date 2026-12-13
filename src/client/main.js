@@ -447,7 +447,13 @@ function nearestPad(st, self) {
 
 // the starter builds, side, and bounties: configured calmly on the Join screen, with the mission (always auto-picked) + quick-swap drawer on the launch screen
 let build = 'scavenger'; try { if (S.BUILDS[localStorage.rbuild]) build = localStorage.rbuild; } catch {}
-const buildBar = document.getElementById('builds'), brandEl = document.getElementById('brand');
+const buildBar = document.getElementById('builds'), brandEl = document.getElementById('brand'), frontEl = document.getElementById('front');
+// the row over the picture (your callsign, who you're watching, hide): shown with the launch panel, sat on its top
+function placeFront() {
+  const on = buildBar.style.display === 'grid';
+  if ((frontEl.style.display === 'flex') !== on) frontEl.style.display = on ? 'flex' : 'none';
+  if (on) frontEl.style.bottom = `${Math.round(document.documentElement.clientHeight - buildBar.getBoundingClientRect().top + 6)}px`;
+}
 let side = 'human'; try { if (localStorage.rside === 'visitor') side = 'visitor'; } catch {}
 const SIDE_META = [['human', 'NINE', 'HUMAN RIGS'], ['visitor', 'THE CAMP', 'VISITOR RIGS']];
 const sideLabel = id => (id === 'visitor' ? 'THE CAMP' : 'NINE');
@@ -467,15 +473,32 @@ const job = () => {
   return S.autoPick([...ls, ...steps].filter(doable), autoType, autoTier()) || ls.find(doable) || ls[0];
 };
 // your rival (the rig that last downed you: down it for REVENGE_PAY) and your wreck (where you went down: your dropped
-// loot lies there for ITEM_LIFE, and your next run marks it)
+// loot stays there till it's taken, and your next runs mark it)
 let rival = null, wreck = null, watchRival = false;
+// other rigs' wrecks nearby with loot on them (event L): marked till seen empty or their loot runs out, the nearest few
+let wrecks = [];
+const WRECK_COL = '#e0c080';   // (a rig's wreck: sandy, apart from your own's orange)
+const WRECKS_MAX = 3;
+const liveWrecks = self => {
+  if (self.s !== 'in') return [];
+  const t = performance.now();
+  wrecks = wrecks.filter(w => {
+    if (t - w.t > S.ITEM_LIFE * 1000) return false;
+    if (Math.hypot(w.x - self.x, w.y - self.y) >= 300) return true;
+    let any = false; room.state.items.forEach(it => { if (!any && Math.hypot(it.x - w.x, it.y - w.y) < 60) any = true; });
+    return any;
+  });
+  return wrecks.map(w => [w, Math.hypot(w.x - self.x, w.y - self.y)]).sort((a, b) => a[1] - b[1]).slice(0, WRECKS_MAX).map(a => a[0]);
+};
 const isRival = p => !!(rival && p && p.id === rival.id && p.name === rival.name);
-// seconds your wreck's loot has left while you're out on another run (0: none, gone, or you've reached it)
+// whether to mark your wreck on this run: there's one, and it isn't seen empty (near it, with no loot left lying there)
 const wreckLeft = self => {
-  if (!wreck || self.s !== 'in') return 0;
-  const left = S.ITEM_LIFE - (performance.now() - wreck.t) / 1000;
-  if (left <= 0 || Math.hypot(wreck.x - self.x, wreck.y - self.y) < 70) { wreck = null; return 0; }
-  return left;
+  if (!wreck || self.s !== 'in') return false;
+  if (Math.hypot(wreck.x - self.x, wreck.y - self.y) < 300) {
+    let any = false; room.state.items.forEach(it => { if (!any && Math.hypot(it.x - wreck.x, it.y - wreck.y) < 60) any = true; });
+    if (!any) { wreck = null; return false; }
+  }
+  return true;
 };
 let jobDone = false, launchedJob = null;   // this life's bounty (as the server set it at launch), and whether it's done
 const buildLaunchCost = id => S.buildCost(id, standing[side]);   // a rig costs the same whether or not you bring gear
@@ -561,23 +584,14 @@ function renderBuilds() {
   const up = S.nextUpgrade(upOpts(), stash, cores), upReady = up && canPay(up);
   const veteran = !firstRun();   // (the Workshop and Archive show once your first run is over)
   const nUps = readyUps().length, nCraft = readyCrafts().length;
-  const wsSub = nUps ? `${nUps} UPGRADE${nUps > 1 ? 'S' : ''} READY ›` : nCraft ? `${nCraft} READY TO CRAFT ›` : locker.length ? `LOCKER ${locker.length}/${S.STASH_MAX} ›` : 'GEAR, CRAFTING, RIG MODS ›';
+  // the Workshop's line: what's ready, else how far off the next upgrade is (the launch screen's one word on upgrades)
+  const wsSub = upReady || nUps ? `${Math.max(1, nUps)} UPGRADE${nUps > 1 ? 'S' : ''} READY` : nCraft ? `${nCraft} TO CRAFT` : up ? `NEXT: ${shortTxt(up)}` : 'GEAR ›';
   // a mission's job, its type as a coloured chip ahead of the rest ("HUNT" · "DOWN A SENTRY")
   const jobLine = j => { const v = S.MISSION_VERB[j.type], rest = v && j.desc.startsWith(v + ': ') ? j.desc.slice(v.length + 2) : j.desc; return html`<span class="verb v-${j.type}">${v || 'MISSION'}</span>${rest}`; };
+  // where to go for a step that isn't in one place (the hauler: it drives in from the city's edge)
+  const jobWhere = j => (j && j.goal === 'escort' && j.at === 'hauler' ? 'WHERE: IT SETS OUT FROM THE EAST OR WEST EDGE. FOLLOW THE BLUE MARKER, WAIT IN THE RING, STAY BY IT' : '');
   const tierTag = b => { const t = S.TIERS[b.tier] || S.TIERS[0]; return html`<span class="tier"><span class="t${b.tier}">${t.name} +${b.pay}${t.cores ? ` +${t.cores}C` : ''}</span>${t.relic ? html`<span class="relic-tag">+RELIC</span>` : nothing}</span>`; };
   render(html`
-    ${hasStash || carry ? html`<div class="carry ${hasStash && !stashOn ? 'off' : ''}">
-      ${hasStash ? html`
-        <div class="crow">
-          <span class="what"><b>YOUR GEAR:</b> ${stashLoadoutNames()}${stashOn ? nothing : html`<i>STAYS IN THE LOCKER</i>`}</span>
-          ${stashOn ? html`<i class="warn">LOST IF DOWNED</i>` : nothing}
-          <button class="mode ${stashOn ? 'on' : ''}" @pointerdown=${tap(() => setUseStash(true))}>BRING IT</button>
-          <button class="mode ${!stashOn ? 'on' : ''}" @pointerdown=${tap(() => setUseStash(false))}>LEAVE IT</button>
-        </div>
-      ` : html`
-        <span class="what"><b>KEEPING GUN MODS:</b> ${carryNames()}<i>FREE</i></span>
-      `}
-    </div>` : nothing}
     ${card ? html`<div class="story">
       <b>${card.title}</b>
       ${card.lines.map(l => html`<p>${l}</p>`)}
@@ -585,11 +599,6 @@ function renderBuilds() {
         ${S.CONTRACT_STEPS.find(x => x.contract === card.choice && x.choice).choice.opts.map(o => html`<button class="opt" @pointerdown=${tap(() => choose(card.choice, o.id))}><b>${o.name}</b><span>${o.desc}</span></button>`)}`
         : html`<button class="ok" @pointerdown=${tap(() => { story = story.slice(1); saveContracts(); renderBuilds(); })}>${story.length > 1 ? 'NEXT ›' : 'OK'}</button>`}
     </div>` : nothing}
-    <div class="front">
-      <button class="who ${prefsOpen ? 'on' : ''}" aria-label="Callsign and settings" @pointerdown=${tap(() => { prefsOpen = !prefsOpen; renderBuilds(); })}><b>${pilotName()}</b><span>${prefsOpen ? '▴' : '⚙'}</span></button>
-      <button class="watch" @pointerdown=${tap(nextWatch)}><b>${watchName() ? `${watchRival ? 'YOUR KILLER:' : 'WATCHING'} ${watchName()}` : 'WATCHING THE CITY'}</b><span>NEXT RIG ›</span></button>
-      <button class="hide" aria-label="Hide the menus and just watch" title="Hide UI (H)" @pointerdown=${tap(() => setUiOff(true))}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8h2V6h2V5h6v1h2v2h2v1h-2v2h-2v1H5v-1H3V9H1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 6.5h3v3h-3z" fill="currentColor"/></svg></button>
-    </div>
     ${prefsOpen ? html`<div class="prefs">
       <div class="nrow">
         <input .value=${pilotName()} maxlength="12" placeholder="Callsign" aria-label="Your callsign" spellcheck="false" autocomplete="off"
@@ -601,57 +610,22 @@ function renderBuilds() {
       <button class="tog" @pointerdown=${tap(() => { setPref('feedAll', !pref.feedAll); renderBuilds(); })}>NEWS FEED ${togLbl(pref.feedAll, 'EVERYTHING', 'NEAR YOU')}</button>
     </div>` : nothing}
     <div class="mission">
-      <div class="lo-info"><b>${jobLine(pickedJob)}</b><span class="mission-sub">${tierTag(pickedJob)}${pickedJob.contract ? html`<i>${pickedJob.cname} · ${pickedJob.giver}</i>` : nothing}</span></div>
-      <button class="reroll" aria-label="Another mission" title="Another mission" @pointerdown=${tap(rerollJob)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 1.5h4v4z" fill="currentColor"/></svg></button>
+      <div class="lo-info"><b>${jobLine(pickedJob)}</b><span class="mission-sub">${tierTag(pickedJob)}${pickedJob.contract ? html`<i>${pickedJob.cname} · ${pickedJob.giver}</i>` : nothing}</span>${jobWhere(pickedJob) ? html`<span class="mission-where">${jobWhere(pickedJob)}</span>` : nothing}</div>
     </div>
-    <button class="loadout-bar" @pointerdown=${tap(() => { drawerOpen = !drawerOpen; renderBuilds(); })}>
-      <div class="lo-info">
-        <b>RIG: ${sideLabel(side)} · ${cur.name} (${curCostTxt})</b>
-        <span>${carry ? 'CARRYING: ' + carryNames() : buildDesc(cur)}</span>
-      </div>
-      <span class="lo-act">${drawerOpen ? 'DONE ▴' : 'CHANGE ▾'}</span>
-    </button>
-    <div class="lo-drawer ${drawerOpen ? 'open' : ''}">
-      ${SIDE_META.map(([id, label, rigs]) => html`
-        <button class="side ${id === 'visitor' ? 'visitor' : ''} ${side === id ? 'on' : ''}" @pointerdown=${tap(() => pickSide(id))}>
-          <b>${label}<i>${rigs}</i></b>
-        </button>
-      `)}
-      ${openBuilds.map(([id, d]) => {
-        const cost = S.buildCost(id, stPts), price = cost ? `${cost} SALVAGE` : 'STARTER';
-        const cls = [!d.cost && 'scav', id === build && 'on', cost > stash && 'poor'].filter(Boolean).join(' ');
-        return html`<button class=${cls} @pointerdown=${tap(() => pickBuild(id))}>
-          <b>${d.name}<i>${price}</i></b><span>${buildDesc(d)}</span>${d.trait ? html`<span class="trait">${d.trait}</span>` : nothing}
-        </button>`;
-      })}
-      <div class="modrow">
-        ${[0, 1].map(i => {
-          const id = modPick[i], m = id && S.MODS[id], kept = id && cm.includes(id);
-          return html`<button class="mslot ${kept ? 'kept' : ''}" @pointerdown=${tap(() => openModBench(i))}>
-            ${m ? html`<b style="color:${m.color}">GUN MOD ${i + 1}: ${m.name}<i>${kept ? 'KEPT' : `${m.cost}S`}</i></b>${m.trait ? S.TRAITS[m.trait].name : m.desc.split(',')[0]}`
-              : html`<b>GUN MOD ${i + 1}<i>EMPTY</i></b>TAP FOR BEA'S BENCH`}
-          </button>`;
-        })}
-      </div>
+    <button class="launch" @pointerdown=${tap(launch)}>${launching ? 'LAUNCHING...' : 'LAUNCH'}<span>${sideLabel(side)} · ${cur.name}${curCost ? ` · ${curCostTxt}` : ''} · ${stashOn ? `YOUR GEAR (LOST IF DOWNED): ${stashLoadoutNames()}` : carry ? 'CARRYING: ' + carryNames() : buildDesc(cur)}</span></button>
+    <div class="trio ${veteran ? '' : 'solo'}">
+      ${veteran ? html`
+        <button class="ws-btn ${upReady || nUps || nCraft ? 'hot' : ''}" @pointerdown=${tap(() => openWorkshop('ready'))}><b>WORKSHOP</b><span>${wsSub}</span></button>
+        <button class="arch-btn" @pointerdown=${tap(openArchive)}><b>ARCHIVE ${archive.length}/${S.RELICS.length}</b><span>${lockedN ? `${lockedN} RIGS LOCKED` : 'DAILY BONUS ›'}</span></button>` : nothing}
+      <button class="crew-btn" @pointerdown=${tap(shareCrew)}><b>CREW</b><span>${Date.now() - crewCopied < 2000 ? 'LINK COPIED' : crewSize() > 1 ? `${crewSize()} ONLINE` : 'INVITE ›'}</span></button>
     </div>
-    <button class="launch" @pointerdown=${tap(launch)}>${launching ? 'LAUNCHING...' : 'LAUNCH'}${curCost ? html`<span>${cur.name} · ${curCostTxt}</span>` : nothing}</button>
-    ${up ? (upReady
-      ? html`<button class="up-btn ready" @pointerdown=${tap(() => buyUpgrade(up))}><b>UPGRADE: ${upName(up)}</b><span>${upWhy(up)} · ${costTxt(up)}</span></button>`
-      : html`<button class="up-btn" @pointerdown=${tap(() => openWorkshop('ready'))}><b>NEXT UPGRADE: ${upName(up)}</b><span>${shortTxt(up)} MORE TO GO ›</span></button>`) : nothing}
-    ${veteran ? html`
-      <button class="ws-btn" @pointerdown=${tap(() => openWorkshop('ready'))}>
-        <b>WORKSHOP</b>
-        <span class="wanted ${nUps || nCraft ? 'hot' : ''}">${wsSub}</span>
-      </button>
-      <button class="arch-btn" @pointerdown=${tap(openArchive)}>
-        <b>ARCHIVE<em> (${archive.length}/${S.RELICS.length})</em></b>
-        <span class="wanted">${lockedN ? `UNLOCK ${lockedN} MORE RIGS ›` : `BONUS: ${S.wantedOn(today())} ›`}</span>
-      </button>` : nothing}
-    <button class="arch-btn crew-btn" @pointerdown=${tap(shareCrew)}>
-      <b>${Date.now() - crewCopied < 2000 ? 'LINK COPIED: SEND IT!' : 'INVITE FRIENDS'}</b>
-      <span class="wanted">${crewSize() > 1 ? `CREW: ${crewSize()} ONLINE` : 'PLAY AS A CREW ›'}</span>
-    </button>
   `, buildBar);
+  render(html`
+      <button class="who ${prefsOpen ? 'on' : ''}" aria-label="Callsign and settings" @pointerdown=${tap(() => { prefsOpen = !prefsOpen; renderBuilds(); })}><b>${pilotName()}</b><span>${prefsOpen ? '▴' : '⚙'}</span></button>
+      <button class="watch" @pointerdown=${tap(nextWatch)}><b>${watchName() ? `${watchRival ? 'YOUR KILLER:' : 'WATCHING'} ${watchName()}` : 'WATCHING THE CITY'}</b><span>NEXT RIG ›</span></button>
+      <button class="hide" aria-label="Hide the menus and just watch" title="Hide UI (H)" @pointerdown=${tap(() => setUiOff(true))}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8h2V6h2V5h6v1h2v2h2v1h-2v2h-2v1H5v-1H3V9H1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 6.5h3v3h-3z" fill="currentColor"/></svg></button>
+  `, frontEl);
+  placeFront();
   renderStash();
 }
 // your callsign: kept on the phone, sent to the room as it changes
@@ -726,8 +700,6 @@ function pickSide(id) {
   pickBuild(S.buildFor(build, id), true);   // each side has its own builds: the twin of your pick
   refreshJob();   // and its own bounties (renders once for both)
 }
-// the retry icon: skip to the next mission type on offer (the next launch after it carries on from there)
-function rerollJob() { setAutoType(S.typeOf(job())); refreshJob(); }
 function setAutoType(t) { autoType = t; store('rautotype', t); }
 function refreshJob() {
   renderBuilds();
@@ -917,6 +889,9 @@ addEventListener('keydown', e => {   // on a keyboard: E takes it (or swaps mod 
 });
 // what's in reach, and the card for it (re-rendered only when something on it changes)
 let lootScanAt = { x: 1e9, y: 1e9, t: -1e9, n: -1, near: [], sig: '' };
+// which way your rig is going (smoothed, units a second): walking away from loot puts its card away at once
+let lootPrev = null, lootVel = { x: 0, y: 0 };
+const LEAVE = { close: 26, speed: 40 };   // nearer than close, the card stays; slower than speed, you're standing
 function updateLoot(self, st, at) {
   const now = performance.now();
   if (aiming || autoFire) fightT = now;
@@ -947,7 +922,20 @@ function updateLoot(self, st, at) {
     near.sort((a, b) => a.d - b.d);
     lootScanAt = { x: at.x, y: at.y, t: now, n: st.items.size, near, sig };
   }
-  const ids = near.filter(n => !(autoSent.has(n.id) && now - autoSent.get(n.id) < 1500)).map(n => n.id);   // (not what's being taken by itself)
+  if (lootPrev) {
+    const dt = Math.max(1, now - lootPrev.t) / 1000, k = Math.min(1, dt * 12);
+    lootVel = { x: lootVel.x + ((at.x - lootPrev.x) / dt - lootVel.x) * k, y: lootVel.y + ((at.y - lootPrev.y) / dt - lootVel.y) * k };
+  }
+  lootPrev = { x: at.x, y: at.y, t: now };
+  const going = Math.hypot(lootVel.x, lootVel.y) > LEAVE.speed;
+  const items = st.items;
+  const leaving = n => {   // (walking, and not toward it: past it already, or off the other way)
+    if (!going) return false;
+    const it = items.get(String(n.id)); if (!it) return false;
+    const dx = it.x - at.x, dy = it.y - at.y;
+    return Math.hypot(dx, dy) > LEAVE.close && dx * lootVel.x + dy * lootVel.y <= 0;
+  };
+  const ids = near.filter(n => !(autoSent.has(n.id) && now - autoSent.get(n.id) < 1500) && !leaving(n)).map(n => n.id);   // (not what's being taken by itself, nor what you're walking away from)
   if (ids.join() !== lootIds.join()) {   // the pick stays while it's in reach; else the server's offer (never what you just put down), else the nearest
     lootIds = ids;
     if (!ids.includes(lootPick)) lootPick = ids.includes(self.offer) ? self.offer : ids[0] || 0;
@@ -1128,7 +1116,8 @@ class Battle {
     const band = () => {
       this.viewTop = !uiOff && brandEl.style.display === 'flex' ? brandEl.getBoundingClientRect().bottom : 0;
       document.documentElement.style.setProperty('--brand-bot', `${Math.round(this.viewTop)}px`);   // (the launch panel stops under the title and scrolls on a short screen)
-      this.viewBot = !uiOff && buildBar.style.display === 'grid' ? buildBar.getBoundingClientRect().top : screenH();
+      placeFront();
+      this.viewBot = !uiOff && buildBar.style.display === 'grid' ? frontEl.getBoundingClientRect().top : screenH();
     };
     onViewBand = band;
     addEventListener('resize', () => { this.resize(); band(); });
@@ -1231,6 +1220,10 @@ class Battle {
     const U = this.U, now = this.now, near = (x, y) => Math.hypot(x - this.camX, y - this.camY) < 700;
     for (const e of evs || []) {
       const [k, x, y] = e;
+      if (k === 'L') {   // a wreck with loot on it, somewhere near: not your own (that's marked as YOUR WRECK)
+        if (e[3] !== me) { wrecks = wrecks.filter(w => w.id !== e[3]); wrecks.push({ x, y, id: e[3], t: performance.now() }); }
+        continue;
+      }
       if (k === 'b') {
         const [, , , a, speed, range, who, crit] = e;
         const sh = room.state.players.get(String(who)), seal = !sh && room.state.sentries.has(String(who));
@@ -2205,9 +2198,11 @@ class Battle {
     // off: its marker on the edge still points the way
     const EDGE_MAX = 3;
     const EH = this.T.box('A', TXT.MID)[1];   // an edge label's height (art px): one above its marker sits that far up
-    const edgeLabel = (str, mx, y, col) => {
+    // a label by a marker at the screen's edge; sq: the colour of its dot on the minimap, as a square ahead of the
+    // text (on the text layer, at the text's size), so the two read as the same thing
+    const edgeLabel = (str, mx, y, col, sq = '') => {
       if (placedLabels.length >= EDGE_MAX) return;
-      const [tw, th] = this.T.box(str, TXT.MID), pw = tw + 4, cx = S.clamp(mx, X0 + pw / 2 + 2, X1 - pw / 2 - 2), lx = cx - pw / 2;
+      const [tw, th] = this.T.box(str, TXT.MID, !!sq), pw = tw + 4, cx = S.clamp(mx, X0 + pw / 2 + 2, X1 - pw / 2 - 2), lx = cx - pw / 2;
       let ly = y;
       // Keep top-right labels clear of minimap + killfeed
       if (cx > X1 - 68 && ly < 64) ly = Math.max(ly, 64);
@@ -2220,7 +2215,7 @@ class Battle {
       if (!clear) return;
       const r = [lx, ly - 1, pw, th + 1];
       placedLabels.push(r); blocks.push(r);
-      this.T.text(str, cx, ly, TXT.MID, col, 'center', 1, ['#0b0a08', 0.76]);
+      this.T.text(str, cx, ly, TXT.MID, col, 'center', 1, ['#0b0a08', 0.76], sq);
     };
     if (self.s === 'in') {
       const d = padNear;
@@ -2230,21 +2225,22 @@ class Battle {
         fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, d.call ? (blink ? '#bff8ff' : '#3ddbd9') : d.open ? '#8ce36a' : '#8a8070');
         fillR(c, mx - 1, my - 3, 1, 7, '#0b0a08'); fillR(c, mx - 3, my - 1, 7, 1, '#0b0a08');
         const far = Math.round(Math.hypot(d.x - self.x, d.y - self.y) / 100) * 100;
-        edgeLabel(`${d.call ? `LIFT ${d.call}S` : d.open ? 'LIFT OPEN' : `PAD IN ${d.in}S`} ${far}M`, mx, my < LH / 2 ? my + 7 : my - 5 - EH, d.call ? '#bff8ff' : d.open ? '#8ce36a' : '#c8bca0');
+        edgeLabel(`${d.call ? `LIFT ${d.call}S` : d.open ? 'LIFT OPEN' : `PAD IN ${d.in}S`} ${far}M`, mx, my < LH / 2 ? my + 7 : my - 5 - EH, d.call ? '#bff8ff' : d.open ? '#8ce36a' : '#c8bca0',
+          d.call ? (blink ? '#bff8ff' : '#3ddbd9') : d.open ? '#8ce36a' : '#a89f8e');   // (its minimap dot)
       }
       st.vaults.forEach(v => {
         if (v.open || Math.hypot(v.x - self.x, v.y - self.y) > VAULT_NEAR) return;   // (only the vaults near you: the city has dozens)
         const hot = v.t > 0, at2 = edge(P(v.x) + ox, P(v.y) + oy, 5, 6); if (!at2) return;
         const [mx, my] = at2;
         fillR(c, mx - 3, my - 3, 7, 7, '#0b0a08'); fillR(c, mx - 2, my - 2, 5, 5, hot && blink ? '#ff5a3a' : '#6a86a8'); fillR(c, mx, my - 1, 1, 3, '#bfe8ff');
-        if (hot) edgeLabel('VAULT!', mx, my < LH / 2 ? my + 6 : my - 5 - EH, '#ff7a5a');
+        if (hot) edgeLabel('VAULT!', mx, my < LH / 2 ? my + 6 : my - 5 - EH, '#ff7a5a', blink ? '#ff5a3a' : '#7aa0d0');
       });
       if (st.wup) {
         const at3 = edge(P(st.wx) + ox, P(st.wy) + oy, 6, 7);
         if (at3) {
           const [mx, my] = at3;
           fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, st.whot && blink ? '#ff3a2a' : '#ff9f2a'); fillR(c, mx - 1, my - 1, 3, 3, '#0b0a08'); fillR(c, mx, my, 1, 1, '#ff3a2a');
-          edgeLabel(st.wname || 'WARDEN', mx, my < LH / 2 ? my + 7 : my - 5 - EH, st.whot ? '#ff7a5a' : '#ffbf3f');
+          edgeLabel(st.wname || 'WARDEN', mx, my < LH / 2 ? my + 7 : my - 5 - EH, st.whot ? '#ff7a5a' : '#ffbf3f', st.whot && blink ? '#ff3a2a' : '#ff9f2a');
         }
       }
       for (const p of players) {   // your crew, wherever they are
@@ -2252,24 +2248,29 @@ class Battle {
         const at6 = edge(P(p.x) + ox, P(p.y) + oy, 5, 6); if (!at6) continue;
         const [mx, my] = at6;
         fillR(c, mx - 3, my - 3, 7, 7, '#0b0a08'); fillR(c, mx - 2, my - 2, 5, 5, CREW_COL); fillR(c, mx - 1, my - 1, 3, 3, p.color);
-        edgeLabel(`${clean(p.name)} ${Math.round(Math.hypot(p.x - self.x, p.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 6 : my - 5 - EH, CREW_COL);
+        edgeLabel(`${clean(p.name)} ${Math.round(Math.hypot(p.x - self.x, p.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 6 : my - 5 - EH, CREW_COL, CREW_COL);
       }
-      const wk = wreckLeft(self);
-      if (wk) {   // your wreck from last time: your dropped loot, until it's gone
+      if (wreckLeft(self)) {   // your wreck from last time: your dropped loot, until it's gone
         const at7 = edge(P(wreck.x) + ox, P(wreck.y) + oy, 6, 7);
         if (at7) {
           const [mx, my] = at7;
-          fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, wk < 30 && blink ? '#ff3a2a' : '#ff9a5a');
+          fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, '#ff9a5a');
           fillR(c, mx - 2, my - 2, 1, 1, '#0b0a08'); fillR(c, mx + 2, my - 2, 1, 1, '#0b0a08'); fillR(c, mx - 1, my - 1, 3, 3, '#0b0a08'); fillR(c, mx - 2, my + 2, 1, 1, '#0b0a08'); fillR(c, mx + 2, my + 2, 1, 1, '#0b0a08');
-          edgeLabel(`YOUR WRECK ${Math.round(Math.hypot(wreck.x - self.x, wreck.y - self.y) / 100) * 100}M ${clockOf(Math.floor(wk))}`, mx, my < LH / 2 ? my + 7 : my - 5 - EH, '#ff9a5a');
+          edgeLabel(`YOUR WRECK ${Math.round(Math.hypot(wreck.x - self.x, wreck.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 7 : my - 5 - EH, '#ff9a5a', '#ff9a5a');
         }
+      }
+      for (const wr of liveWrecks(self)) {   // other rigs' wrecks with loot on them: a race to get there first
+        const at9 = edge(P(wr.x) + ox, P(wr.y) + oy, 5, 6); if (!at9) continue;
+        const [mx, my] = at9;
+        fillR(c, mx - 3, my - 3, 7, 7, '#0b0a08'); fillR(c, mx - 2, my - 2, 5, 5, WRECK_COL); fillR(c, mx - 1, my - 1, 1, 1, '#0b0a08'); fillR(c, mx + 1, my + 1, 1, 1, '#0b0a08');
+        edgeLabel(`WRECK ${Math.round(Math.hypot(wr.x - self.x, wr.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 6 : my - 5 - EH, WRECK_COL, WRECK_COL);
       }
       // contracts: where your step is (the nearest, or every relay you still need), and every rig carrying cargo
       for (const m of contractMarks(st, self)) {
         const at8 = edge(P(m.x) + ox, P(m.y) + oy, 6, 7); if (!at8) continue;
         const [mx, my] = at8, col = markCol(m, blink);
         fillR(c, mx - 4, my - 4, 9, 9, '#0b0a08'); fillR(c, mx - 3, my - 3, 7, 7, col); fillR(c, mx - 1, my - 1, 3, 3, '#0b0a08');
-        edgeLabel(`${m.k === 'cargo' ? `${m.n} CARRIED` : m.n} ${Math.round(Math.hypot(m.x - self.x, m.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 7 : my - 5 - EH, col);
+        edgeLabel(`${m.k === 'cargo' ? `${m.n} CARRIED` : m.n} ${Math.round(Math.hypot(m.x - self.x, m.y - self.y) / 100) * 100}M`, mx, my < LH / 2 ? my + 7 : my - 5 - EH, col, col);
       }
       const scanR = (GEAR[self.gadget] || {}).scan || 700;
       if (S.does(self.gadget) === 'scanner') for (const p of players) {
@@ -2313,7 +2314,8 @@ class Battle {
       if (S.does(self.gadget) === 'scanner') for (const p of players) if (p.s === 'in' && p.id !== me && Math.hypot(p.x - self.x, p.y - self.y) <= scanR * S.sensorMult(self.gt)) dot(p.x, p.y, 1, blink ? '#ff3a2a' : '#7a1a10');
       for (const p of players) if (p.s === 'in' && crewmate(p)) { dot(p.x, p.y, 2, '#0b0a08', 1, true); dot(p.x, p.y, 1, CREW_COL, 1, true); }
       for (const m of contractMarks(st, self, true)) { dot(m.x, m.y, 2, '#0b0a08', 1, true); dot(m.x, m.y, 1, markCol(m, blink), 1, true); }
-      if (wreckLeft(self)) { dot(wreck.x, wreck.y, 2, '#0b0a08', 1, true); dot(wreck.x, wreck.y, 1, blink ? '#ff3a2a' : '#ff9a5a', 1, true); }
+      for (const wr of liveWrecks(self)) { dot(wr.x, wr.y, 2, '#0b0a08', 1, true); dot(wr.x, wr.y, 1, WRECK_COL, 1, true); }
+      if (wreckLeft(self)) { dot(wreck.x, wreck.y, 2, '#0b0a08', 1, true); dot(wreck.x, wreck.y, 1, '#ff9a5a', 1, true); }
       dot(sp.rx, sp.ry, 2, '#0b0a08'); dot(sp.rx, sp.ry, 1, '#fff');
       if (aimA !== null) { const [X, Y] = mm(sp.rx, sp.ry); fillR(mc, X + Math.round(Math.cos(aimA) * 3), Y + Math.round(Math.sin(aimA) * 3), 1, 1, '#fff', 0.8); }
       mc.globalAlpha = 1;
@@ -2322,7 +2324,7 @@ class Battle {
     // loot card, launch panel & lit-html HUD
     updateLoot(self, st, { x: sp.rx, y: sp.ry });
     const waiting = self.s !== 'in';   // the launch screen: pick a mission and a rig, then LAUNCH
-    if ((buildBar.style.display === 'grid') !== waiting) buildBar.style.display = waiting ? 'grid' : 'none';
+    if ((buildBar.style.display === 'grid') !== waiting) { buildBar.style.display = waiting ? 'grid' : 'none'; placeFront(); }
     if (!waiting && uiOff) setUiOff(false);
     if (waiting && `${watchName()}|${crewSize()}` !== this.watchShown) { this.watchShown = `${watchName()}|${crewSize()}`; renderBuilds(); }   // (the name arrives with the rig's state)
     const branded = self.s === 'spec';   // (a run's results take the top of the screen instead)
@@ -2848,7 +2850,20 @@ function openWorkshop(tab = wsTab) {
     `;
   } else if (wsTab === 'loadout') {
     const hasStash = hasStashLoadout(), stashOn = useStash && hasStash;
+    const wsSide = Object.entries(S.BUILDS).filter(([, d]) => d.side === side), stPts = standing[side];
     body = html`
+      <div class="sec">YOUR RIG</div>
+      <div class="row">${SIDE_META.map(([id, label, rigs]) => html`<button class="${side === id ? 'ok' : 'alt'}" @click=${() => { pickSide(id); openWorkshop('loadout'); }}>${label}: ${rigs}</button>`)}</div>
+      ${wsSide.map(([id, d]) => {
+        const open = isOpen(id), cost = S.buildCost(id, stPts), on = id === build;
+        return html`<div class="card${on ? ' on' : ''}">
+          <b>${d.name}<span class="tag">${!open ? 'LOCKED' : cost ? `${cost}S A LAUNCH` : 'STARTER'}</span></b>
+          <i>${buildDesc(d)}${d.trait ? ` · ${d.trait}` : ''}</i>
+          <div class="row">${on ? html`<span style="color:#8ce36a">LAUNCHING WITH THIS RIG</span>`
+            : open ? html`<button class="alt" ?disabled=${cost > stash} @click=${() => { pickBuild(id); openWorkshop('loadout'); }}>${cost > stash ? `NEED ${cost}S` : 'USE THIS RIG'}</button>`
+            : html`<span style="color:#6a6052">A FULL ARCHIVE SET UNLOCKS IT</span>`}</div>
+        </div>`;
+      })}
       <div class="sec">LAUNCH LOADOUT</div>
       <div class="card${stashOn ? ' on' : ''}">
         <b>${stashOn ? 'BRINGING YOUR GEAR' : "USING YOUR RIG'S OWN KIT"}</b>
@@ -2987,35 +3002,77 @@ addEventListener('keydown', e => {
 // ---------- joining: straight into the world on load, watching it from the launch screen; Colyseus keeps the state in sync ----------
 let battle = null, sticks = null;
 let heard = performance.now(), linkDown = false, updating = false;
+// Joining the world, and joining again: the page never reloads to get back in. A reload with no signal leaves the
+// browser's own error page, which only a person can get past; so it's kept for a deploy (new code to load), and only
+// once the server answers.
+let client = null, rejoining = false;
+const pause = ms => new Promise(ok => setTimeout(ok, ms));
+async function reloadWhenUp() {
+  for (;;) {
+    try {
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000);
+      const res = await fetch(location.pathname, { cache: 'no-store', signal: ac.signal }); clearTimeout(t);
+      if (res.ok) { location.reload(); return; }
+    } catch {}
+    await pause(2000);
+  }
+}
+function joinOptions() {
+  let anon = '', first = '';   // for the play log: a random id made up on this phone and the day it first played, nothing else
+  try { anon = localStorage.ranon || (localStorage.ranon = Math.random().toString(36).slice(2, 14).padEnd(10, '0')); first = localStorage.rfirst || (localStorage.rfirst = today()); } catch {}
+  const ac = activeCarry();
+  // your picks come with you, in case you drop straight in
+  return { name: pilotName(), build, side, job: job().id, have: archive, plate, bench, carry: ac.kit, carryTiers: ac.tiers, mods: modPick, rigMods: activeRigMods, anon, first, touch: TOUCH, crew: crewCode };
+}
+// tries until it's in (a full world says so, and waits its turn)
+let fullNote = null;
+const JOIN_MS = 10000;
+async function joinWorld() {
+  for (let n = 0; ; n++) {
+    try {
+      // (with no signal a join can hang with no end: one that takes too long is given up, and if it gets in late, left)
+      let late = false;
+      const go = client.joinOrCreate('world', joinOptions());
+      go.then(r2 => { if (late) r2.leave(); }, () => {});
+      const r = await Promise.race([go, pause(JOIN_MS).then(() => { late = true; throw new Error('join timed out'); })]);
+      if (fullNote) { fullNote.remove(); fullNote = null; }
+      return r;
+    } catch (e) {
+      console.error(e);
+      const full = /FULL/.test(e && e.message);
+      if (full && !fullNote) {
+        fullNote = document.createElement('div'); fullNote.textContent = 'THE CITY IS FULL. TRYING AGAIN...';
+        fullNote.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#e8d8a8;font:16px monospace;text-align:center;padding:24px;z-index:9';
+        document.body.appendChild(fullNote);
+      }
+      await pause(full ? 8000 : Math.min(4000, 1000 + 500 * n));
+    }
+  }
+}
+async function rejoin() {
+  if (rejoining) return;
+  rejoining = true; linkDown = true;
+  const r = await joinWorld();
+  myDrone = null;   // (your drone's prediction starts over against the new room)
+  wireRoom(r);
+  linkDown = false; heard = performance.now(); rejoining = false;
+}
 addEventListener('pointerdown', () => ZZFX.audioContext.resume(), { once: true });   // sound can start at the first tap
 (async () => {
-  const name = pilotName();
   battle = new Battle();
   sticks = new Sticks();
-  try {
-    const client = new Client(location.origin);
-    let anon = '', first = '';   // for the play log: a random id made up on this phone and the day it first played, nothing else
-    try { anon = localStorage.ranon || (localStorage.ranon = Math.random().toString(36).slice(2, 14).padEnd(10, '0')); first = localStorage.rfirst || (localStorage.rfirst = today()); } catch {}
-    const ac = activeCarry();
-    // your picks come with you, in case you drop straight in
-    room = await client.joinOrCreate('world', { name, build, side, job: job().id, have: archive, plate, bench, carry: ac.kit, carryTiers: ac.tiers, mods: modPick, rigMods: activeRigMods, anon, first, touch: TOUCH, crew: crewCode });
-    startPrediction();
-  } catch (e) {
-    console.error(e);
-    if (/FULL/.test(e && e.message)) {   // the world is full: wait, then try again by itself
-      const d = document.createElement('div'); d.textContent = 'THE CITY IS FULL. TRYING AGAIN...';
-      d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#e8d8a8;font:16px monospace;text-align:center;padding:24px;z-index:9';
-      document.body.appendChild(d);
-      setTimeout(() => location.reload(), 8000); return;
-    }
-    setTimeout(() => location.reload(), 2000); return;
-  }
+  client = new Client(location.origin);
+  wireRoom(await joinWorld());
+})();
+function wireRoom(r) {
+  room = r;
+  startPrediction();
   const scene = () => battle;
   room.onMessage('you', d => { me = d.id; });
   room.onMessage('watch', d => { watchId = d.id; watchRival = !!d.rival; renderBuilds(); });
   // a deploy: your run plays on, then the room sends 'move' and the phone rejoins the new server by itself
   room.onMessage('update', () => { updating = true; });
-  room.onMessage('move', () => { leaving = true; location.reload(); });
+  room.onMessage('move', () => { leaving = true; reloadWhenUp(); });
   pickBuild(build); pickSide(side);   // tell the room the build and side you picked last time
   let wupOf = true;
   let wallsOf = -1;   // the city comes with the state (once: it's the same city for as long as the server runs)
@@ -3029,21 +3086,21 @@ addEventListener('pointerdown', () => ZZFX.audioContext.resume(), { once: true }
     buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws;
   });
   room.onMessage('ev', evs => { const s = scene(); if (s && s.U) s.onEvents(evs); });
-  // you left (or the connection couldn't be got back): straight back to the join screen, once there's a network to load it from
-  room.onLeave(() => {
-    setTimeout(() => { if (navigator.onLine === false) addEventListener('online', () => location.reload(), { once: true }); else location.reload(); }, leaving ? 0 : updating ? 1500 : 1000);
-  });
+  // the room's gone (the seat wasn't got back in time, or the server went): a deploy loads the new page once the server
+  // answers; anything else joins the world again from here, without a reload
+  room.onLeave(() => { if (r !== room) return; if (leaving || updating) reloadWhenUp(); else rejoin(); });
   // the connection dropped (the phone put away, a tunnel): the SDK tries again for about as long as the server keeps
   // your rig (RECONNECT in server.js), and the feed shows the signal lost meanwhile. If it can't, onLeave above.
   // Retries are cheap and quick (at most 2s apart) so you're back as soon as there's signal; a stuck attempt is cut
   // short by the watchdog below, and there are enough of them to outlast a long tunnel: once the signal's back the
-  // server either takes the rig back or says it's gone (and onLeave goes back to the join screen, online)
+  // server either takes the rig back or says it's gone (and onLeave joins the world again)
   room.reconnection.maxRetries = 300;
   room.reconnection.maxDelay = 2000;
+  room.reconnection.minUptime = 0;   // (a drop soon after getting back is still a drop to come back from, not the end)
   room.onDrop(() => { linkDown = true; });
   room.onReconnect(() => { linkDown = false; heard = performance.now(); });
   room.onStateChange(() => { heard = performance.now(); });
-})();
+}
 
 // iOS freezes a page that's put away, and it can come back to a connection that's dead without having said so:
 // nothing arrives and nothing works. While the page shows, the room is pinged every second; with no answer for a few
@@ -3073,6 +3130,6 @@ setInterval(() => {
 }, 1000);
 
 // for tests and the console: the room, which drone is yours, and where you're aiming
-window.brakinglight = { get scene() { return battle; }, get room() { return room; }, get me() { return me; }, get watch() { return watchId; }, next: nextWatch, launch: () => launch(), get aim() { return aimA; }, setAim(a) { mouseAim = false; mousePos.has = false; aimA = a; },   // play tests hold the aim stick this way (the gun fires on a lock, as for anyone)
+window.brakinglight = { pickBuild: id => pickBuild(id), get build() { return build; }, get scene() { return battle; }, get room() { return room; }, get me() { return me; }, get watch() { return watchId; }, next: nextWatch, launch: () => launch(), get aim() { return aimA; }, setAim(a) { mouseAim = false; mousePos.has = false; aimA = a; },   // play tests hold the aim stick this way (the gun fires on a lock, as for anyone)
    get predict() { return predict; }, corrections,
   get sticks() { const at = sticks && sticks.at; return at ? { r: STICK_R, move: { x: at.lx, y: at.y }, aim: { x: at.rx, y: at.y } } : null; } };

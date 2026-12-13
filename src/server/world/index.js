@@ -510,16 +510,22 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (keptR.length || keptM.length || keptS) events.push(['k', p.id, keptS, keptR, keptM]);
     const before = items.length;
     C.dropped(p);
+    // a person's wreck stays on the map till it's taken: its loot doesn't run out while they're away (one wreck each;
+    // the last one's loot runs out as any other once there's a newer one, or they've left the city)
+    if (!p.bot) { releaseWreck(p); p.wreckTag = ++wreckSeq; }
     for (const sl of SLOTS) if (p.kit[sl] && !sidearm(p.kit[sl])) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl], p.tiers && p.tiers[sl]);
     for (const m of p.kit.mods || []) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'd', m);
     if (p.salvage > 0) addItem(p.x + rand(-20, 20), p.y + rand(-20, 20), 's', p.salvage, 'rig');
     if (p.cores > 0) addItem(p.x + rand(-22, 22), p.y + rand(-22, 22), 'c', p.cores);
     for (const r of p.relics) addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'r', r);
     for (const m of mats) addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'm', m);
+    if (p.wreckTag) for (let i = before; i < items.length; i++) items[i].keep = p.wreckTag;
     p.salvage = 0; p.cores = 0; p.relics = []; p.mats = [];
     // revenge: a person downing the rig that last downed them (their rival) gets REVENGE_PAY on top of the bounty
     const revenge = !!(src && !src.sentry && !src.bot && src.rival === p);
     events.push(['x', p.x | 0, p.y | 0, src ? src.id : 0, p.id, revenge ? 1 : 0, items.length - before]);   // (the last: how much it dropped, for the wreck marker)
+    // a wreck with loot on it, told as far as the news goes (a phone points at it: whoever's near makes a run for it)
+    if (items.length > before) events.push(['L', p.x | 0, p.y | 0, p.id]);
     say(`${by} DOWNED ${p.name}`, p);
     if (src && !src.sentry) { src.kills++; src.bounty += S.KILL_BOUNTY; events.push(['p', src.id, `+${S.KILL_BOUNTY} BOUNTY`, '#e8b830']); bountyCheck(src, 'kill'); shaveCalm(src, 0, true); onKillPerks(src); }
     if (revenge) { src.rival = null; src.bounty += S.REVENGE_PAY; events.push(['p', src.id, `REVENGE +${S.REVENGE_PAY}`, '#ff5a3a']); }
@@ -675,13 +681,25 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // ---------- extraction pads: each announced, open a while, then shut and somewhere else in the city ----------
   // how many lift pads the city has (at least 4; more in a bigger city)
   const padCount = () => Math.max(4, Math.round(size * size / PADS.area));
+  // where it goes: kept apart from the other pads and, once there are rigs in the field, between them (the open spot
+  // with the most rigs in reach, none of them on top of it), so a lift is somewhere rigs can get to, and meet at
   function placePad(i, first) {
-    const n = padCount(), apart = size / Math.sqrt(n) * 0.6, lim = half * 0.92;
-    let spot = null;
-    for (let k = 0; k < 24 && !spot; k++) {
+    const n = padCount(), apart = size / Math.sqrt(n) * 0.6, lim = half * 0.92, PP = T.PAD_PLACE;
+    const field = first ? [] : raiders();
+    const pull = s => {
+      let v = 0;
+      for (const p of field) { const d = dist(p, s); if (d < PP.clear) return -1; v += (p.bot ? 1 : PP.person) * Math.exp(-((d / PP.reach) ** 2)); }
+      return v;
+    };
+    let spot = null, best = -Infinity, any = null;
+    for (let k = 0; k < PP.tries; k++) {
       const s = freeSpot(rand(-lim, lim), rand(-lim, lim), PAD_R);
-      if (pads.every((d, j) => !d || j === i || dist(d, s) > apart) || k === 23) spot = s;
+      any ||= s;
+      if (!pads.every((d, j) => !d || j === i || dist(d, s) > apart)) continue;
+      if (!field.length) { spot = s; break; }
+      const v = pull(s); if (v > best) { best = v; spot = s; }
     }
+    spot ||= any;
     const at = first ? time + rand(-PADS.open[0], PADS.warn) : time + PADS.warn + rand(...PADS.gap);
     pads[i] = { x: spot.x, y: spot.y, open: false, at, closeAt: Math.max(at, time) + rand(...PADS.open), call: null, cool: 0, arm: 0 };
     ver.pads++;
@@ -1886,10 +1904,17 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     if (removed) { items = items.filter(x => !x._gone); ver.items++; }
   }
+  // p's kept wreck, let go: what's left of it runs out from now as any loot does
+  let wreckSeq = 0;
+  function releaseWreck(p) {
+    if (!p.wreckTag) return;
+    for (const it of items) if (it.keep === p.wreckTag) { it.keep = 0; it.born = time; }
+    p.wreckTag = 0;
+  }
   // loot nobody takes is gone after a while (the city would fill up with it)
   function expireItems() {
     const n = items.length;
-    items = items.filter(it => { if (!(time - (it.born ??= time) >= T.ITEM_LIFE)) return true; it._gone = true; return false; });
+    items = items.filter(it => { if (it.keep || !(time - (it.born ??= time) >= T.ITEM_LIFE)) return true; it._gone = true; return false; });
     if (items.length !== n) ver.items++;
   }
 
@@ -2082,6 +2107,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function removePlayer(p) {
     if (!players[p.id]) return;
     if (p.state === 'in') endLife(p, 'left');
+    releaseWreck(p);
     dropDrone(p); p.state = 'gone';
     const i = rs.indexOf(p); if (i >= 0) rs.splice(i, 1);
     delete players[p.id]; ids.give(p.id);

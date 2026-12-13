@@ -14,10 +14,13 @@ export const T = {
   SPAWN_CLEAR: 1800,    // a launch lands this far from every other rig where it can (over two screens: nobody sees you arrive), else as far as it finds
   RELAUNCH: 2,          // a person can launch again this long after going down or getting out
   CRATE_BACK: [90, 180], VAULT_BACK: [240, 420],   // an opened crate (vault) fills up again this long after (once nobody is near)
-  ITEM_LIFE,            // loot left on the ground is gone after this long (150 s, shared with the phone, which shows your wreck that long)
+  ITEM_LIFE,            // loot left on the ground is gone after this long (150 s; a person's last wreck is kept till taken)
   WARDEN_BACK: 480,     // the Warden is back this long after going down
   SHIFT: 600,           // the buyers put up new bounties this often
-  PADS: { area: 64e6, warn: 20, open: [100, 170], gap: [4, 12] },   // a lift pad for every area units^2; announced warn s ahead, open a while, then it moves
+  PADS: { area: 64e6, warn: 20, open: [180, 270], gap: [4, 12] },   // a lift pad for every area units^2; announced warn s ahead, open 3-4.5 minutes (long enough to reach one from across a district), then it moves
+  // where a pad that moves goes: of `tries` open spots, the one with the most rigs in reach (a person counts `person`
+  // rigs; reach: a rig's pull fades over this far), never nearer a rig than `clear` (a lift isn't dropped on anyone)
+  PAD_PLACE: { tries: 24, reach: 1800, clear: 600, person: 2 },
   SLEEP: 1400,          // a sentry with no rig this close stands still (nobody's there to see it)
   ATTACKERS: 2,         // at most this many bots and sentries go after the same rig at once (one that shoots back always may)
   FEED_R: 2400,         // a kill, a lift or a vault is told to the phones this close to it
@@ -143,7 +146,7 @@ if (process.env.WORLD_SIZE) T.SIZE = +process.env.WORLD_SIZE;
 if (process.env.WORLD_RIGS) T.RIGS = +process.env.WORLD_RIGS;
 
 export const CALL_ARM = 1;
-export const SEARCH_TIME = 1;
+export const SEARCH_TIME = 2.5;   // seconds standing at a crate to search it (a vault: VAULT_TIME)
 export const SEARCH_R = 80;
 export const PICKUP_R = 64;
 export const GRAB = 72;
