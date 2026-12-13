@@ -54,7 +54,7 @@ const docsForSet = setName => DOCUMENTS.filter(d => d.set === setName);
 // contracts (see Contracts in LORE.md): longer work for one person, about one thing in one place in Carrow. Each is a
 // chain of steps taken from the board like a bounty; side: who posts it ('both': the north mast's own); from: the
 // archive count it opens at. A step's goal is how it is done (scan: RECORD, fetch: RETRIEVE, hold: HOLD, leave:
-// DELIVER, escort: GUARD), at: where (kind: which sentry), cargo: what is carried, n: seconds or times (t: a hold's
+// DELIVER, escort: GUARD, wreck: SABOTAGE, marked: MARKED), at: where (kind: which sentry), cargo: what is carried, n: seconds or times (t: a hold's
 // seconds at each place); brief: the line at launch; after: the lines once it's done and you're out. choice: who
 // gets what a finished contract brought out. All of that is LORE.md's; what the game adds is kept here:
 // [contract id (saves keep it), its first step's id in LORE.md, repeat: it can be taken again once done], in the
@@ -66,7 +66,7 @@ const CONTRACT_META = [
   ['face', 'face', true], ['meters', 'meters', true], ['survey', 'survey', true], ['loop', 'loop', true],
   ['filter', 'filter', true], ['splice', 'splice', true], ['repeater', 'repeater', true], ['prime', 'prime', true],
   ['spin', 'spin', true], ['send', 'send', true], ['knot', 'knot'], ['letter', 'letter_1'], ['sky', 'sky'],
-  ['births', 'births_1'], ['bench', 'bench_1'], ['ninth', 'ninth_1'],
+  ['births', 'births_1'], ['bench', 'bench_1'], ['ninth', 'ninth_1'], ['spares', 'spares', true], ['ear', 'ear', true],
 ];
 // step tuning: watch's r and keep run from just out of the Warden's sight (WARDEN.sight 340) to the screen's edge;
 // rep: the cord's standing
@@ -83,7 +83,7 @@ const CONTRACTS = CONTRACT_META.map(([id, first, repeat]) => {
 if (CONTRACTS.length !== LORE.CONTRACTS.length) throw new Error('LORE.md: a contract with no entry in CONTRACT_META (lore.js)');
 // contract cargo (names, bag slots, and quiet: a favor not shown on other rigs' maps, are LORE.md's): its HUD colour
 const CARGO_COLORS = { recorder: '#c8bca0', manifest: '#f0e0b0', impeller: '#7fc8ff', motor: '#8ce36a', cord: '#d8a0ff', thread: '#ff9a5a',
-  filter: '#7fc8ff', splice: '#8ce36a', repeater: '#7fe0ff', ledger: '#e0c890', jcord: '#ffc0a0', handset: '#c8c8c8' };
+  filter: '#7fc8ff', splice: '#8ce36a', repeater: '#7fe0ff', ledger: '#e0c890', jcord: '#ffc0a0', handset: '#c8c8c8', tag: '#ff5a3a' };
 const CARGO = Object.fromEntries(Object.entries(LORE.CARGO).map(([k, v]) => [k, { ...v, color: CARGO_COLORS[k] }]));
 const actOf = relics => ACTS.reduce((a, x) => (relics >= x.from ? x : a), ACTS[0]);
 

@@ -39,7 +39,7 @@ export class Rig {
     this.fullT = undefined; this.cleanT = undefined;   // (when it was last told its bag's full / not with a rig down)
     // contracts (contracts.js)
     this.cmet = undefined; this.cprog = undefined; this.cheld = undefined; this.cp = undefined; this.cn = undefined;
-    this.cT = undefined; this.cpd = undefined; this.cpc = undefined; this.cStart = undefined; this.cFor = undefined; this.cHead = undefined; this.cRun = undefined;
+    this.cT = undefined; this.cpd = undefined; this.cpc = undefined; this.cStart = undefined; this.cFor = undefined; this.cHead = undefined; this.cRun = undefined; this.cShoot = null; this.tagKills = 0;
     // a bot's mind (a person's stay undefined)
     this.strafe = brain ? 1 : undefined; this.think = brain ? 0 : undefined; this.backAt = brain ? brain.backAt : undefined; this.head = brain ? true : undefined;
     this.likes = brain ? brain.likes : undefined; this.modLikes = brain ? brain.modLikes : undefined;

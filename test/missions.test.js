@@ -1,4 +1,4 @@
-// Mission types (LORE.md: Mission types): seven of them, five or more missions each. One test a type: every mission
+// Mission types (LORE.md: Mission types): nine of them, five or more missions each. One test a type: every mission
 // of the type gets done in the city the way its job says, in about the time it says, and the threat the type is
 // built on (you're seen, you're heard, what you carry or guard can be lost, the target fights back) is really there.
 // The timings are what to tune against: change a mission's numbers and these say whether it still plays as written.
@@ -32,8 +32,8 @@ function inSight(w, at, d) {
   return { x: at.x + d, y: at.y };
 }
 
-test('mission types: seven, five or more of each, every job opens with its verb, and AUTO takes them in turn', () => {
-  assert.deepStrictEqual(S.MISSION_TYPES, ['retrieve', 'record', 'hold', 'deliver', 'guard', 'hunt', 'haul']);
+test('mission types: nine, five or more of each, every job opens with its verb, and AUTO takes them in turn', () => {
+  assert.deepStrictEqual(S.MISSION_TYPES, ['retrieve', 'record', 'hold', 'deliver', 'guard', 'sabotage', 'marked', 'hunt', 'haul']);
   for (const ty of S.MISSION_TYPES) assert.ok(of(ty).length >= 5, `${ty}: ${of(ty).length} missions (want 5+)`);
   assert.ok(MISSIONS.every(m => m.type === S.typeOf(m) && m.desc.startsWith(`${S.MISSION_VERB[m.type]}: `)), 'every job opens with its type: ' + MISSIONS.filter(m => !m.desc.startsWith(`${S.MISSION_VERB[m.type]}: `)).map(m => m.id).join(' '));
   assert.ok(MISSIONS.every(m => m.desc.length <= 80), 'every job fits the board');
@@ -41,7 +41,7 @@ test('mission types: seven, five or more of each, every job opens with its verb,
   const offers = S.MISSION_TYPES.flatMap(ty => of(ty).slice(0, 3));
   let last = '';
   const seen = [];
-  for (let i = 0; i < 14; i++) { const m = S.autoPick(offers, last, 1); seen.push(m.type); last = m.type; }
+  for (let i = 0; i < 2 * S.MISSION_TYPES.length; i++) { const m = S.autoPick(offers, last, 1); seen.push(m.type); last = m.type; }
   assert.deepStrictEqual(seen, [...S.MISSION_TYPES, ...S.MISSION_TYPES], 'the types take turns, and come round again');
   const some = offers.filter(m => m.type === 'hold' || m.type === 'haul');
   assert.ok(S.autoPick(some, 'hold').type === 'haul' && S.autoPick(some, 'haul').type === 'hold', "a type that isn't on offer is skipped");
@@ -241,14 +241,112 @@ test('GUARD: every guard mission takes its seconds by the thing, and the Seal co
   s.dispose();
 });
 
+// a spot a gun's length from `at`, facing it, with a clear line
+const facing = (w, at, d) => { const s = inSight(w, at, d); return { ...s, a: Math.atan2(at.y - s.y, at.x - s.x) }; };
+test('SABOTAGE: every sabotage mission is done when its depots fall, and a depot under fire is heard and defended', () => {
+  const w = world({ seed: 48 }), C = w.contracts, D = G.CT.DEPOT;
+  assert.ok(C.depots.length >= Math.max(...of('sabotage').map(m => m.n || 1)), 'the city has a depot for every one a mission asks for');
+  assert.ok(w.marks.filter(k => k.k === 'depot' && k.v === 100).length === C.depots.length, 'every depot is on every map, whole');
+  for (const m of of('sabotage')) {
+    for (const d of C.depots) if (!d.on) { d.backT = w.time; } w.update();
+    const p = go(w, m);
+    assert.ok(p.job.at === 'depot', `${m.id}: about the Seal's depots`);
+    for (let k = 0; k < (m.n || 1); k++) {
+      const d = C.depots.find(x => x.on);
+      assert.ok(!p.cmet, `${m.id}: not done before its depot ${k + 1} falls`);
+      while (d.on) C.hurtDepot(d, 100, p);
+    }
+    assert.ok(p.cmet && p.jobDone && p.bounty === m.pay / 2, `${m.id}: done when its ${m.n || 1} depot(s) fall, half paid`);
+  }
+  w.dispose();
+
+  // in a real fight: a rig's gun takes one down, the Seal hears it and sends packs, and won't fire on its own stores
+  const s = world({ seed: 49, withSeal: true }), CS = s.contracts, m = of('sabotage').find(x => (x.n || 1) === 1);
+  const p = go(s, m), d = CS.depots[0], spot = facing(s, d, 110), ids = new Set(s.sentries.map(t => t.id));
+  let t = 0;
+  while (d.on && t < 60) { put(p, spot); p.hp = 100; s.input(p, 'input', { dx: 0, dy: 0, a: spot.a, aiming: true, f: true }); s.update(); t += 1 / 30; }
+  assert.ok(!d.on && p.cmet, `a starting gun wrecks a depot from 110 off (${t.toFixed(1)} s)`);
+  assert.ok(t > 8 && t < 40, `wrecking one takes a long burst: ${t.toFixed(1)} s`);
+  assert.ok(s.sentries.some(x => !ids.has(x.id) && x.pack === d), 'the Seal sent a pack to save it');
+  assert.ok(s.items.some(it => it.k === 's' && it.v === D.spill && Math.hypot(it.x - d.x, it.y - d.y) < 60), 'wrecked, it spills its spares');
+  assert.ok(s.marks.some(k => k.k === 'depot' && k.x === d.x && k.v === 0), 'and every map shows it down');
+  // the Seal doesn't fire on it; a rig on another job gets no credit; two rigs on the step both do
+  const d2 = CS.depots[1], hp = d2.hp;
+  CS.hurtDepot(d2, 500, s.sentries.find(x => x.state === 'in'));
+  assert.ok(d2.hp === hp, 'a sentry shot does it no harm');
+  const a = go(s, m), b = go(s, m), c = go(s, S.bountyById('water'));
+  CS.hurtDepot(d2, 10, a); CS.hurtDepot(d2, 10, c);
+  while (d2.on) CS.hurtDepot(d2, 100, b);
+  assert.ok(a.cmet && b.cmet && !c.cmet, 'every rig on the step that hit it is paid; the one on another job, not');
+  // the recovery drones restock it
+  run(s, D.back + 1);
+  assert.ok(d.on && d.hp === d.hpMax && d.col, 'a while later it is restocked, whole');
+  s.dispose();
+});
+
+test('MARKED: every marked mission is its seconds with the tag unbroken, and the tag puts its carrier on every map', () => {
+  const w = world({ seed: 50 }), C = w.contracts, T = G.CT.TAG;
+  const lit = () => { for (let i = 0; i < 90 && !w.items.some(it => it.v === 'tag'); i++) { C.tag.nextT = Math.min(C.tag.nextT, w.time); w.update(); } return w.items.find(it => it.k === 'q' && it.v === 'tag'); };   // (light one now)
+  for (const m of of('marked')) {
+    const p = go(w, m), tag = lit() || w.items.find(it => it.v === 'tag');
+    assert.ok(tag && w.marks.some(k => k.k === 'tag'), `${m.id}: a live tag is burning, on every map`);
+    run(w, 0.2, () => put(p, tag));
+    assert.ok(p.cargo.includes('tag'), `${m.id}: picked up`);
+    assert.ok(w.marks.some(k => k.k === 'cargo' && k.v === p.id) && !w.marks.some(k => k.k === 'tag'), `${m.id}: now its carrier is on every map`);
+    const t = until(w, p, m.n + 5, () => { p.hp = 100; });
+    assert.ok(p.cmet && Math.abs(t - m.n) < 0.5 && p.jobDone, `${m.id}: ${t.toFixed(1)} s with it for ${m.n}`);
+    w.extract(p);
+  }
+  // a rig on another job leaves it lying; dropped, the count starts over, and another rig on a marked step takes it up
+  const m = of('marked')[0], a = go(w, m), b = go(w, m), c = go(w, S.bountyById('water'), 'human');
+  const tag = lit();
+  run(w, 0.3, () => { put(c, tag); put(a, tag, 600); put(b, tag, -600); });
+  assert.ok(!c.cargo.includes('tag'), 'a rig on another job leaves it lying');
+  run(w, 0.3, () => { put(a, tag); put(b, tag, -600); });
+  run(w, m.n / 2, () => { a.hp = 100; });
+  assert.ok(a.cargo.includes('tag') && a.cprog > m.n / 2 - 1 && !a.cmet, 'half the count with it');
+  w.damageRaider(a, 999, c);
+  const fell = w.items.find(it => it.k === 'q' && it.v === 'tag');
+  assert.ok(fell && fell.keep && a.cprog === 0, 'downed, it falls where the carrier lay, and the count is gone');
+  assert.ok(w.marks.some(k => k.k === 'tag'), 'lying loose, it is on every map again');
+  run(w, 0.3, () => put(b, fell));
+  assert.ok(b.cargo.includes('tag'), 'another rig on a marked step takes it up');
+  // got out with it: the tag leaves the city, and another is lit a while later
+  w.extract(b); run(w, 1.5);
+  assert.ok(!w.items.some(it => it.v === 'tag') && !C.tag.lit, 'got out with it, no tag burns');
+  run(w, T.back + 2);
+  assert.ok(w.items.some(it => it.v === 'tag'), `${T.back} s later a new one is lit`);
+  // one left lying too long burns out
+  const left = w.items.find(it => it.v === 'tag'); run(w, T.life + 2);
+  assert.ok(!w.items.includes(left), 'left lying, it burns out');
+  w.dispose();
+
+  // the threat: the Seal hears the carrier, and sends packs to hunt it
+  const s = world({ seed: 51, withSeal: true }), CS = s.contracts, p = go(s, of('marked').find(x => x.n >= 45));
+  CS.tag.nextT = s.time; run(s, 1.1);
+  const st = s.items.find(it => it.v === 'tag'); run(s, 0.3, () => put(p, st));
+  const ids = new Set(s.sentries.map(t => t.id));
+  run(s, T.wave[0] + 1, () => { p.hp = 100; p.ar = 100; });
+  assert.ok(s.sentries.some(t => !ids.has(t.id) && t.pack === p), 'the Seal sends a pack at its carrier');
+  assert.ok(s.sentries.filter(t => !ids.has(t.id) && t.pack === p).every(t => !t.raid), "the pack hunts the carrier: it doesn't go for anything else");
+  s.dispose();
+});
+
 test('HUNT: every hunt mission is done the moment its target goes down, and pays half then', () => {
   for (const m of of('hunt')) {
     const w = world({ seed: 1, withSeal: true }); run(w, 1);
     const p = go(w, m);
     if (m.goal === 'kills') for (let i = 0; i < m.n; i++) { const v = go(w, S.bountyById('water'), p.side === 'human' ? 'visitor' : 'human'); w.damageRaider(v, 999, p); }
     else if (m.goal === 'sentries') for (let i = 0; i < m.n; i++) w.damageSentry(w.sentries.find(t => t.state === 'in' && !t.elite), 1e5, p);
+    else if (m.goal === 'tagkill') for (let i = 0; i < m.n; i++) { const v = go(w, S.bountyById('water'), p.side === 'human' ? 'visitor' : 'human'); v.cargo.push('tag'); w.damageRaider(v, 999, p); }
     else w.damageSentry(w.warden, 1e6, p);
     assert.ok(p.jobDone && p.bounty >= m.pay / 2, `${m.id}: done on the spot, half paid`);
+    w.dispose();
+  }
+  { // downing a rig that isn't carrying the live tag isn't a tagkill
+    const w = world({ seed: 1, withSeal: true }), m = of('hunt').find(x => x.goal === 'tagkill'), p = go(w, m);
+    w.damageRaider(go(w, S.bountyById('water'), 'visitor'), 999, p);
+    assert.ok(!p.jobDone, `${m.id}: a rig with no tag down is not the job`);
     w.dispose();
   }
   const w = world({ seed: 1, withSeal: true }), m = of('hunt').find(x => x.goal === 'kills' && x.n >= 2), p = go(w, m);

@@ -398,16 +398,22 @@ export const cargoSlots = cargo => (Array.isArray(cargo) ? cargo.reduce((n, k) =
 export const JOB_IDS = [...ALL_BOUNTIES.map(b => b.id), ...CONTRACT_STEPS.map(s => s.id)];
 export const bountyById = id => ALL_BOUNTIES.find(b => b.id === id) || contractStep(id);
 
-// Mission types (LORE.md: Mission types): every bounty and contract step is one of seven, named by the verb its
+// Mission types (LORE.md: Mission types): every bounty and contract step is one of nine, named by the verb its
 // description opens with. A goal says how the server checks it; the type is what the player is asked to do
-export const MISSION_TYPES = ['retrieve', 'record', 'hold', 'deliver', 'guard', 'hunt', 'haul'];
+export const MISSION_TYPES = ['retrieve', 'record', 'hold', 'deliver', 'guard', 'sabotage', 'marked', 'hunt', 'haul'];
 export const MISSION_VERB = Object.fromEntries(MISSION_TYPES.map(t => [t, t.toUpperCase()]));
-const GOAL_TYPE = { fetch: 'retrieve', scan: 'record', hold: 'hold', leave: 'deliver', escort: 'guard', kills: 'hunt', sentries: 'hunt', warden: 'hunt',
+const GOAL_TYPE = { fetch: 'retrieve', scan: 'record', hold: 'hold', leave: 'deliver', escort: 'guard', wreck: 'sabotage', marked: 'marked', kills: 'hunt', sentries: 'hunt', warden: 'hunt', tagkill: 'hunt',
   banked: 'haul', full: 'haul', relics: 'haul', vaults: 'haul', crates: 'haul', fast: 'haul', unhurt: 'haul', clean: 'haul' };
 export const typeOf = j => (j && GOAL_TYPE[j.goal]) || 'haul';
 // a mission about the Warden: only on offer while it's in the city (for WARDEN_BACK after it goes down, it isn't)
 export const needsWarden = j => !!j && (j.goal === 'warden' || j.at === 'warden');
 for (const j of [...ALL_BOUNTIES, ...CONTRACT_STEPS]) j.type = typeOf(j);
+// a SABOTAGE or MARKED bounty is about a place as a contract step is (the Seal's depots, the live tag): contracts.js
+// works it, and the phone points at it, the same way
+export const PLACE_GOAL = { wreck: 'depot', marked: 'tag' };
+for (const b of ALL_BOUNTIES) if (PLACE_GOAL[b.goal]) b.at = PLACE_GOAL[b.goal];
+// a job contracts.js works (a contract step, or a bounty about a place)
+export const placeJob = j => !!(j && (j.contract || PLACE_GOAL[j.goal]));
 // AUTO's pick for a launch: the next type after the last one it picked that has something on offer (the types take
 // turns), and of that type the one nearest the tier that suits the rig
 export function autoPick(offers, lastType = '', tier = 0) {

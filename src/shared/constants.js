@@ -156,7 +156,7 @@ export const RECOIL = 6;           // steps (0.2 s): counted in whole steps so t
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // a contract step's place (its at) -> the kind of mark (state.marks k) that stands there
-export const STEP_MARK = { ghost: 'ghost', vault: 'vault', pumps: 'pump', sheds: 'shed', relay: 'relay', wreck: 'wreck', crate: 'crate', hauler: 'hauler' };
+export const STEP_MARK = { ghost: 'ghost', vault: 'vault', pumps: 'pump', sheds: 'shed', relay: 'relay', wreck: 'wreck', crate: 'crate', hauler: 'hauler', depot: 'depot', tag: 'tag' };
 export const HOLD_R = 100;   // how near a hold, a delivery (or a guard setting a site running) has to stand to start
 
 // a small seeded PRNG (mulberry32), shared by the server, client, and balance tool

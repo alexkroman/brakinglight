@@ -589,7 +589,9 @@ function renderBuilds() {
   // a mission's job, its type as a coloured chip ahead of the rest ("HUNT" · "DOWN A SENTRY")
   const jobLine = j => { const v = S.MISSION_VERB[j.type], rest = v && j.desc.startsWith(v + ': ') ? j.desc.slice(v.length + 2) : j.desc; return html`<span class="verb v-${j.type}">${v || 'MISSION'}</span>${rest}`; };
   // where to go for a step that isn't in one place (the hauler: it drives in from the city's edge)
-  const jobWhere = j => (j && j.goal === 'escort' && j.at === 'hauler' ? 'WHERE: IT SETS OUT FROM THE EAST OR WEST EDGE. FOLLOW THE BLUE MARKER, WAIT IN THE RING, STAY BY IT' : '');
+  const jobWhere = j => (j && j.goal === 'escort' && j.at === 'hauler' ? 'WHERE: IT SETS OUT FROM THE EAST OR WEST EDGE. FOLLOW THE BLUE MARKER, WAIT IN THE RING, STAY BY IT'
+    : j && j.goal === 'wreck' ? 'WHERE: THE YELLOW DEPOTS ON THE MAP. SHOOT ONE DOWN. THE SEAL WILL COME TO SAVE IT'
+    : j && j.goal === 'marked' ? 'WHERE: THE RED TAG ON THE MAP. PICK IT UP AND KEEP MOVING. EVERYONE WILL SEE YOU' : '');
   const tierTag = b => { const t = S.TIERS[b.tier] || S.TIERS[0]; return html`<span class="tier"><span class="t${b.tier}">${t.name} +${b.pay}${t.cores ? ` +${t.cores}C` : ''}</span>${t.relic ? html`<span class="relic-tag">+RELIC</span>` : nothing}</span>`; };
   render(html`
     ${card ? html`<div class="story">
@@ -801,17 +803,20 @@ function modColNew(weaponKey, mods, modId) {
 const HAULER_COST = 100;
 const { STEP_MARK, HOLD_R } = S;
 // the contract step you're on, while it's still to do (else null)
-const stepNow = () => (launchedJob && launchedJob.contract && !jobDone ? launchedJob : null);
+const stepNow = () => (S.placeJob(launchedJob) && !jobDone ? launchedJob : null);   // (a contract step, or a bounty about a place: a depot, the tag)
 // a fetch step whose cargo is in your bag (cargo: the ids you carry): what's left is the lift
 const gotStepCargo = (j, cargo) => !!(j && j.goal === 'fetch' && cargo.includes(j.cargo));
+// a marked step whose tag is in your bag: nothing to point at, everyone's coming to you
+const gotTag = (j, cargo) => !!(j && j.goal === 'marked' && cargo.includes('tag'));
 // the marks your contract step is about (and, on the map, the city's: cargo on the move, a relay being held, the hauler)
 function contractMarks(st, self, map = false) {
   const j = stepNow(), k = j && STEP_MARK[j.at];
-  const mine = gotStepCargo(j, self.cargo ? self.cargo.split(',') : []);   // (got it: now the lift)
+  const myc = self.cargo ? self.cargo.split(',') : [], mine = gotStepCargo(j, myc) || gotTag(j, myc);   // (got it: now the lift, or keep it)
   const hold = j && j.goal === 'hold', out = [], near = [];
   for (const m of st.marks) {
     if (m.k === 'cargo') { if (m.v !== me && (map || Math.hypot(m.x - self.x, m.y - self.y) < 2600)) out.push(m); continue; }
-    if (map && (m.k === 'hauler' || m.k === 'ward' || (m.k === 'relay' && m.on))) { out.push(m); continue; }
+    if (map && (m.k === 'hauler' || m.k === 'ward' || m.k === 'tag' || (m.k === 'relay' && m.on) || (m.k === 'depot' && m.on))) { out.push(m); continue; }
+    if (m.k === 'depot' && !m.v) continue;   // (a wrecked depot: nothing to shoot till it's restocked)
     if (k && !mine && m.k === k && !(hold && heldMark(self, m))) near.push(m);
     if (k === 'hauler' && m.k === 'haulgate') near.push({ ...m, n: `${m.n} SETS OUT` });   // (not on the road yet: where it starts)
   }
@@ -823,13 +828,13 @@ function contractMarks(st, self, map = false) {
 }
 // a place your hold step has already counted (state ch: a bit per place id)
 const heldMark = (self, m) => !!(launchedJob && launchedJob.goal === 'hold' && STEP_MARK[launchedJob.at] === m.k && ((self.ch || 0) >> m.v) & 1);
-const markCol = (m, blink) => (m.k === 'haulgate' ? '#7fc8ff' : m.k === 'target' ? (blink ? '#ffffff' : '#ffd27a') : m.k === 'cargo' ? (blink ? '#ffffff' : '#7fe0ff') : m.k === 'hauler' || m.k === 'ward' ? (m.on && blink ? '#ff5a3a' : '#7fc8ff')
+const markCol = (m, blink) => (m.k === 'tag' ? (blink ? '#ffffff' : '#ff5a3a') : m.k === 'depot' ? (m.on && blink ? '#ffffff' : '#ffd23f') : m.k === 'haulgate' ? '#7fc8ff' : m.k === 'target' ? (blink ? '#ffffff' : '#ffd27a') : m.k === 'cargo' ? (blink ? '#ffffff' : '#7fe0ff') : m.k === 'hauler' || m.k === 'ward' ? (m.on && blink ? '#ff5a3a' : '#7fc8ff')
   : m.k === 'relay' && m.on ? (blink ? '#ffffff' : '#7fe0ff') : '#bfe8ff');
 // what the ring round your rig is counting (state cp): the crate at the lift door (the server says so: cpc), or your
 // contract step's action
 const cpLabel = (j, self) => (self.cpc ? 'THE CRATE'
-  : !j || !j.contract || jobDone ? ''   // (the step's just done: what's left of its count is a beat behind)
-  : { record: 'RECORDING', retrieve: 'PULLING IT', hold: 'HOLDING', deliver: j.at === 'crate' ? 'LEAVING THE THREAD' : j.at === 'wreck' ? 'TYING THE CORD' : 'DELIVERING', guard: 'GUARDING' }[S.typeOf(j)] || 'WORKING');   // standing lost with each buyer for downing a hauler (LORE.md: Contracts)
+  : !S.placeJob(j) || jobDone ? ''   // (the step's just done: what's left of its count is a beat behind)
+  : { record: 'RECORDING', retrieve: 'PULLING IT', hold: 'HOLDING', deliver: j.at === 'crate' ? 'LEAVING THE THREAD' : j.at === 'wreck' ? 'TYING THE CORD' : 'DELIVERING', guard: 'GUARDING', sabotage: 'DEPOT DOWN', marked: 'TAG LIT' }[S.typeOf(j)] || 'WORKING');   // standing lost with each buyer for downing a hauler (LORE.md: Contracts)
 let toast = null;   // { text, color, act: { label, fn } | null, until }
 const showToast = (text, color, act = null, ms = 4000) => { toast = { text, color, act, until: performance.now() + ms }; };
 // taken by itself: a gun mod you walk up to goes onto an empty mount (UNDO takes it off and puts it down), and with
@@ -1204,6 +1209,13 @@ class Battle {
     st.sentries.forEach((q, id) => {
       const k = 's' + id, o = sobj[k] || (sobj[k] = { id: k, x: 0, y: 0, s: 'in' });
       o.x = q.x; o.y = q.y; o.s = 'in'; o.a = q.a; o.ar = 0;
+      others.push(o);
+    });
+    // a Seal depot standing (SABOTAGE): the gun locks on it as on a sentry, or a phone could never shoot one down
+    st.marks.forEach((m, i) => {
+      if (m.k !== 'depot' || !m.v) return;
+      const k = 'd' + i, o = sobj[k] || (sobj[k] = { id: k, x: 0, y: 0, s: 'in' });
+      o.x = m.x; o.y = m.y; o.s = 'in'; o.ar = 0;
       others.push(o);
     });
     const prev = this.lock && this.lock.s === 'in' ? this.lock : null;
@@ -1837,7 +1849,7 @@ class Battle {
     };
     for (const m of st.marks) {
       if (!inView(m)) continue;
-      const X = P(m.x), Y = P(m.y), dme = Math.hypot(m.x - self.x, m.y - self.y), pri = m.k === wantK || m.k === 'hauler' || m.k === 'haulgate' || m.k === 'ward' ? 70 : m.k === 'cargo' ? 60 : 30;
+      const X = P(m.x), Y = P(m.y), dme = Math.hypot(m.x - self.x, m.y - self.y), pri = m.k === wantK || m.k === 'hauler' || m.k === 'haulgate' || m.k === 'ward' || m.k === 'tag' ? 70 : m.k === 'cargo' ? 60 : 30;
       // your step's place: a ring to stand in (a relay only for a hold), and whether it's done; null where there's none
       const ringDone = m.k === wantK && (m.k === 'pump' || m.k === 'shed' || (m.k === 'relay' && launchedJob.goal === 'hold')) ? holdRing(m, X, Y, dme) : null;
       // (nearer first among equals; standing at your step's place, its name would sit on your rig: the ring and the top box say it)
@@ -1860,6 +1872,22 @@ class Battle {
         c.globalAlpha = 0.35 + 0.25 * Math.sin(now / 160); c.strokeStyle = m.on ? '#ff5a3a' : '#7fc8ff'; c.beginPath(); c.arc(X, Y, 40 / U, 0, 6.283); c.stroke(); c.globalAlpha = 1;
         tag([X, Y - 20, `${m.n}: RUNNING`, '#7fc8ff']);
         fillR(c, X - 9, Y - 15, 19, 3, '#0b0a08'); fillR(c, X - 8, Y - 14, Math.max(1, Math.round(17 * m.v / 100)), 1, m.v < 30 ? '#ff5a3a' : '#8ce36a');
+      } else if (m.k === 'depot') {   // a Seal depot: a hazard-yellow cage of spares and its health (wrecked: scrap on the ground)
+        const hit = m.on && Math.floor(now / 90) % 2 === 0;
+        put(m.y / U, () => {
+          fillR(c, X - 8, Y + 4, 17, 2, '#000', 0.5);
+          if (!m.v) { fillR(c, X - 6, Y + 1, 5, 3, '#5a5030'); fillR(c, X + 1, Y + 2, 6, 2, '#6a6040'); fillR(c, X - 2, Y - 1, 3, 2, '#4a4228'); return; }
+          fillR(c, X - 7, Y - 9, 15, 13, '#0b0a08'); fillR(c, X - 6, Y - 8, 13, 11, hit ? '#ffffff' : '#c8a020');
+          for (let i = -5; i <= 5; i += 3) fillR(c, X + i, Y - 8, 1, 11, '#0b0a08');   // (the cage's bars)
+          fillR(c, X - 6, Y - 3, 13, 1, '#0b0a08');
+        });
+        if (m.v) { fillR(c, X - 9, Y - 14, 19, 3, '#0b0a08'); fillR(c, X - 8, Y - 13, Math.max(1, Math.round(17 * m.v / 100)), 1, m.v < 30 ? '#ff5a3a' : '#ffd23f'); }
+        if (dme < 520 || m.k === wantK) tag([X, Y - 19, m.v ? 'SEAL DEPOT' : 'SEAL DEPOT: WRECKED', m.v ? '#ffd23f' : '#8a8270']);
+      } else if (m.k === 'tag') {   // the live tag, lying loose: a red light that pulses, and a ring the whole street can see
+        const pulse = 0.5 + 0.5 * Math.sin(now / 140);
+        c.globalAlpha = 0.35 + 0.35 * pulse; c.strokeStyle = '#ff5a3a'; c.beginPath(); c.arc(X, Y, (60 + 30 * pulse) / U, 0, 6.283); c.stroke(); c.globalAlpha = 1;
+        put(m.y / U, () => { fillR(c, X - 2, Y - 2, 5, 5, '#0b0a08'); fillR(c, X - 1, Y - 1, 3, 3, pulse > 0.5 ? '#ffffff' : '#ff5a3a'); });
+        tag([X, Y - 14, 'LIVE TAG', '#ff5a3a'], true);
       } else if (m.k === 'relay') {
         put(m.y / U, () => drawSpr(relaySpr(m.on && Math.floor(now / 200) % 2 === 0), X, Y + 2));
         if (ringDone === null && m.on) { c.globalAlpha = 0.5; c.strokeStyle = '#7fe0ff'; c.beginPath(); c.arc(X, Y, 60 / U, 0, 6.283); c.stroke(); c.globalAlpha = 1; }
@@ -1886,7 +1914,7 @@ class Battle {
       } else if ((m.k === 'pump' || m.k === 'shed') && ringDone !== null) {
         tag([X, Y - 14, ringDone ? `${m.n}: DONE` : m.on ? `${m.n}: HELD` : m.n, ringDone ? '#8a8270' : '#8ce36a']);
       } else if ((m.k === 'pump' || m.k === 'shed' || m.k === 'vault') && dme < 450) tag([X, Y - 14, m.n, m.k === 'vault' ? '#bfe8ff' : '#8ce36a']);
-      else if (m.k === 'cargo' && m.v !== me) tag([X, Y - 30, `CARRYING ${m.n}`, '#7fe0ff']);
+      else if (m.k === 'cargo' && m.v !== me) tag([X, Y - 30, `CARRYING ${m.n}`, m.n === 'LIVE TAG' ? '#ff5a3a' : '#7fe0ff']);
     }
     this.markTags = tagList;
     for (const p of players) if (p.s === 'in') {
@@ -2378,11 +2406,12 @@ class Battle {
       : haulDue ? [`THE ${st.haulW ? 'WATER TRUCK' : 'COPPER CART'} SETS OUT IN ${clockOf(haulDue)}`, '#7fc8ff']
       : pad && pad.call && padFar <= 900 ? [`LIFT CALLED · ${padFar}M`, '#bff8ff']
       : gotStepCargo(lj0, myCargo) ? ['NOW: A GREEN PAD', '#7fe0ff']   // (got it: what's left is the lift)
+      : myCargo.includes('tag') ? ['YOU HAVE THE TAG: EVERYONE SEES YOU', blink ? '#ff5a3a' : '#ffd27a']
       : firstRun() ? [launchedJob && launchedJob.type && launchedJob.type !== 'haul' && !jobDone ? 'MISSION → GREEN PAD' : 'LOOT → GREEN PAD', '#d8c8a8'] : ['', ''];
     const myMods = live ? S.cleanMods(self.mods) : [], curW = live ? S.weaponStats(self.weapon, myMods) : null;
     const tierMap = { [self.weapon]: self.wt || 1, [self.armor]: self.at || 1, [self.gadget]: self.gt || 1 }, meFx = S.rigModEffects(activeRigMods);
     const kitRows = live && GEAR[self.weapon] ? [self.weapon] : [];   // (just the gun and its ammo: armor is the blue bar, the rest is on the loot card)
-    const lj = launchedJob, held = lj && lj.goal === 'hold' && lj.n > 1 ? ` (${self.cn || 0}/${lj.n})` : '';
+    const lj = launchedJob, held = lj && (lj.goal === 'hold' || lj.goal === 'wreck') && lj.n > 1 ? ` (${self.cn || 0}/${lj.n})` : '';
     const bountyRaw = lj ? (jobDone === 'half' ? `${lj.contract ? 'CONTRACT' : 'MISSION'} DONE: EXTRACT` : jobDone ? `${lj.contract ? 'CONTRACT' : 'MISSION'} DONE`
       : gotStepCargo(lj0, myCargo) ? `CONTRACT: GET THE ${S.CARGO[lj.cargo].name} OUT` : `${lj.desc}${held}`) : '';
 

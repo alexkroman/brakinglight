@@ -1085,7 +1085,7 @@ A relic story tells what its owners know of the thing in your hand, and owners c
 
 ## Mission types
 
-Every bounty and every contract step is one of seven types, and its job begins with the type's verb. The job says what you come back with (footage, readings, a part, a delivery), and never only where to stand.
+Every bounty and every contract step is one of nine types, and its job begins with the type's verb. The job says what you come back with (footage, readings, a part, a delivery), and never only where to stand.
 
 | Type | What you do | What makes it a fight | Goals |
 |---|---|---|---|
@@ -1094,14 +1094,16 @@ Every bounty and every contract step is one of seven types, and its job begins w
 | HOLD | Stand at a place for a few seconds | Everyone sees where you are, and the Seal hears it | `hold` |
 | DELIVER | Carry something in and leave it at a place | You stand still at a known place with it in your bag, and the Seal hears the work | `leave` |
 | GUARD | Keep a thing running for a few seconds | The Seal sends packs at it, and it is fragile | `escort` |
-| HUNT | Down a named target | It fights back | `kills` `sentries` `warden` |
+| SABOTAGE | Wreck one of the Seal's depots | It takes a long burst of fire, every hit is heard, and the Seal sends packs to save it | `wreck` |
+| MARKED | Carry the live tag, unbroken, for that many seconds | Every map shows who has it, the Seal hunts it, and dropping it starts the count over | `marked` |
+| HUNT | Down a named target | It fights back | `kills` `sentries` `warden` `tagkill` |
 | HAUL | Get out with a load, or open what holds one | The more you carry, the more you lose | `banked` `full` `relics` `vaults` `crates` `fast` `unhurt` `clean` |
 
 Modifiers go on a type, not beside it: `unhurt` (a hit starts the count over, or fails the run), `clean` (downing no rig), `fast` (out before the clock), `shared` (every crew's loads count toward one total).
 
 There are two rules for writing one. Its job begins with its verb and names what you bring back. And any type that asks you to stand somewhere for some seconds carries its own danger: you are seen, or heard, or what you stand beside can be wrecked. A timed task without any of these is only waiting, not a mission.
 
-Each type has at least five missions among the bounties and the contracts. With AUTO on, each launch takes the next type in turn that is on offer (RETRIEVE, RECORD, HOLD, DELIVER, GUARD, HUNT, HAUL), at the tier that suits the rig.
+Each type has at least five missions among the bounties and the contracts. With AUTO on, each launch takes the next type in turn that is on offer (RETRIEVE, RECORD, HOLD, DELIVER, GUARD, SABOTAGE, MARKED, HUNT, HAUL), at the tier that suits the rig.
 
 ## Bounties
 
@@ -1127,6 +1129,11 @@ Each bounty has a name, a thing it asks, a pay, a game rule (`id goal number min
 | IN AND OUT | Haul: get out with 100 salvage within 1:30 | 200 | `quick fast 90 100` | Nine pays more for a load that clears the wall before the fighting starts. |
 | NOT A SCRATCH | Haul: get out with 100 salvage without being hit | 400 | `scratch unhurt 100` | A rig that comes home whole costs Nine nothing to mend. |
 | HEAVY METAL | Hunt: down the Warden | 400 | `warden warden 1` | A Warden's drive core keeps a purifier bay turning for a month. |
+| EMPTY SHELF | Sabotage: wreck a Seal depot | 200 | `shelf wreck 1` | Every spare the Seal keeps is a sentry back on its feet next window. Nine would rather meet fewer. |
+| BARE RACKS | Sabotage: wreck 2 Seal depots | 400 | `racks wreck 2` | Two depots down leaves a whole sector short of spares until the recovery drones restock it. |
+| LIT TAG | Marked: carry the live tag for 30 seconds | 200 | `lit marked 30` | The gun board learns how fast the Seal answers its own tag, and how many it sends. |
+| THE LONG BURN | Marked: carry the live tag for 60 seconds | 400 | `burn marked 60` | A tag that burns a full minute pulls every pack in the sector one way, and Nine's other crews loot the rest of the city in peace. |
+| PUT IT OUT | Hunt: down a rig carrying the live tag | 200 | `putout tagkill 1` | A live tag drags every pack in the sector after it. Down its carrier and the streets go quiet for Nine's other crews. |
 
 **The camp**
 
@@ -1143,6 +1150,11 @@ Each bounty has a name, a thing it asks, a pay, a game rule (`id goal number min
 | GLEANING | Haul: open 8 crates | 100 | `glean crates 8` | Visitor rigs were built to work a field row by row, and that is how the camp wants a block worked. |
 | BEFORE THE GUNS | Haul: get out with 150 salvage within 2:00 | 200 | `guns fast 120 150` | The camp would rather have a small load early than lose a large one late. |
 | THE HEAVY WATCHER | Hunt: down the Warden | 400 | `heavy warden 1` | A heavy watcher's drive core keeps Deck Seven's fans turning. |
+| FEWER WATCHERS | Sabotage: wreck a Seal depot | 200 | `fewer wreck 1` | A watcher with no spares stays down. The camp's next launch walks past it. |
+| EMPTY CAGES | Sabotage: wreck 2 Seal depots | 400 | `cages wreck 2` | The recovery drones restock one depot from the next. Two down, and the Seal has nothing to restock from. |
+| BRIGHT THING | Marked: carry the live tag for 30 seconds | 200 | `bright marked 30` | The camp's pilots learn a pack's closing best from a pack that is closing on them. |
+| THE LONG LIGHT | Marked: carry the live tag for 60 seconds | 400 | `longlight marked 60` | A minute of a live tag is a minute of the Seal's whole net answering, and the camp writes all of it down. |
+| DARK AGAIN | Hunt: down a rig carrying the live tag | 200 | `dark tagkill 1` | While a tag burns, the Seal is awake on every street the camp's rigs need. |
 
 
 ## Contracts
@@ -1160,6 +1172,8 @@ The test is the same as for a bounty: every step needs an honest reason. A contr
 - **hold** (HOLD): stand at a place of that kind for a few seconds (6, or `tN`), at that many different ones in one run. While you hold it, everyone in the city sees where you are, and the Seal hears it.
 - **leave** (DELIVER): you carry something in and stand at a place of that kind for that many seconds to leave it there. The Seal hears the work. `clean`: only if you have downed no rig.
 - **escort** (GUARD): stay near the thing for that many seconds. The hauler is guarded on its run. A pump house, motor shed or relay room is set running when a guard reaches it, and once running it is loud. While a rig on the contract stands by it, the Seal sends packs at it, and its shots hit three times harder; if it goes down, the count starts over.
+- **wreck** (SABOTAGE): shoot one of the Seal's depots down, that many of them in one run. Every hit is heard, and the first hit and every few seconds after bring a pack from out of sight. The Seal does not fire on its own stores. Every rig on the step that put a shot into a depot is paid for it when it falls, so two crews may share one, or race for it. A wrecked depot spills its spares, and the recovery drones restock it a while later.
+- **marked** (MARKED): pick up the live tag and keep it that many seconds without a break. While you carry it every map shows you, the Seal hears it every few seconds, and every few seconds more it sends a pack at you. Go down and it falls where you lie, your count gone; any rig on a marked step can take it up. Get out with it and a new tag is lit somewhere else in the city a while later.
 - **shared**: every load every crew brings out counts toward one total, and the total is what the buyer watches.
 
 **The places**
@@ -1171,6 +1185,8 @@ The test is the same as for a bounty: every step needs an honest reason. A contr
 - **The relay rooms.** Three, far apart, wired to the wall's gun board.
 - **A running site.** A pump house, motor shed or relay room that a guard has set running: priming a pump, spinning up a motor, sending a message. It has health like the hauler, shows on every map, and stops if no guard stays near it for twenty seconds.
 - **The old frame.** A human war rig lying on its back in the middle of a yard.
+- **The Seal's depots.** Three cages of pre-Night spares, bolted down in the open, where the depot recovery drones bring disabled sentries to swap out their burnt modules. Each is marked on the city's security map, so on everyone's. The stock grows thinner every year, and the Seal will not fire on it.
+- **The live tag.** A Seal transponder still powered, lying loose in the city. The Seal tags its own sentries and spares, and it hears every tag it ever fitted; a live one in a rig's bag is a sentry it cannot find, and it sends packs until it does. Only one burns in a sector at a time.
 - **The crate at the lift door.** An open crate beside a lift door deep in Carrow, blocks in from any wall, where the runs leave things for each other. Anyone may leave something in it by standing still beside it, or take what is in it. It holds three things. When someone opens it, those nearby hear.
 
 **Nine**
@@ -1189,6 +1205,7 @@ The test is the same as for a bounty: every step needs an honest reason. A contr
 | A NAME IN KIND (Juno, from 12 relics) | DELIVER | THE OLD FRAME | Deliver: Juno's cord to the old frame and tie it (4 seconds) | 200 | `knot leave wreck jcord 4` | Juno found her own name woven into a Visitor wreck. She has learned enough of the knot to answer in kind, and does not want Kade to see her rig do it. |
 | THE BOOK OF BIRTHS (Nell, from 20 relics) | GUARD | A DRY WEEK | Guard: the hauler for 30 seconds, so the road stays open for Nell's truck | 200 | `births_1 escort hauler 30` | Nell lost two in dry weeks this year. When the truck does not get through, the birth room boils rain. |
 |  | RETRIEVE | THE BIRTH ROOM PUMP | Retrieve: a pump impeller for the birth room, from the ruins' pump houses | 200 | `births_2 fetch pumps impeller` | The birth room's pump is the oldest on the north bay line, and Dov keeps it for last because it serves the fewest. Nell counts differently. |
+| SPARE PARTS (Hale, from 6 relics) | SABOTAGE | THE DEPOT | Sabotage: wreck a Seal depot and spill its spares | 200 | `spares wreck depot 1` | Dov wants a look at what the Seal keeps back. A depot shot open spills it in the street, and Hale pays for what gets carried home. |
 
 **The camp**
 
@@ -1222,6 +1239,7 @@ The test is the same as for a bounty: every step needs an honest reason. A contr
 | THE SKY CAMERA (Sef, from 16 relics) | HOLD | TURN IT UP | Hold: a relay room for 10 seconds, turning a gun camera up for Sef | 200 | `sky hold relay 1 t10` | Sef has not been outside since he crossed from the east run. The relay rooms still feed the wall guns' sky cameras, and he asked to see what they see. |
 | THE NINTH NIGHT (Oren, from 28 relics) | HOLD | THE GATE PHONES | Hold: a relay room for 10 seconds, reading back its gate-phone log | 200 | `ninth_1 hold relay 1 t10` | The relay rooms logged every call from Carrow's inside phones in the first weeks. Oren wants the ninth night read back, and will not read it himself. |
 |  | DELIVER | ON THE HOOK | Deliver: the board's old handset to a relay room and hang it up (4 seconds) | 400 | `ninth_2 leave relay handset 4` | Oren has kept the board's old handset in a drawer since the ninth night. He wants it back on the line it came from, and has not said why. |
+| THE SEAL'S EAR (Oren, from 8 relics) | MARKED | HOW FAST IT COMES | Marked: carry the live tag for 45 seconds | 400 | `ear marked tag 45` | Oren wants the mast to log how the Seal's net passes a live tag from one block to the next, and how long a carrier lasts. He says it is for the gun board. |
 
 **What is carried.** Contract cargo: what the HUD calls it, and how many of the bag's slots it takes. Thessa's cord, Juno's cord, Kade's thread and the board's old handset are favors carried for one person. No crew would take them as cargo, so no other crew's map shows them.
 
@@ -1239,6 +1257,7 @@ The test is the same as for a bounty: every step needs an honest reason. A contr
 | `ledger` | DEED LEDGER | 2 | yes |
 | `jcord` | JUNO'S CORD | 1 | no |
 | `handset` | BOARD HANDSET | 1 | no |
+| `tag` | LIVE TAG | 1 | yes |
 
 An impeller carried for Nell's birth room, or a motor for Yeth's bench, is spoken for. It does not count toward Purifier 4 or toward Deck Four's fans.
 
@@ -1324,6 +1343,12 @@ An impeller carried for Nell's birth room, or a motor for Yeth's bench, is spoke
   - `OREN: A WOMAN AT THE WEST GATE ASKED ME TO SEND THE LIFT.`
   - `OREN: I SAID THE ACT FORBADE IT. SHE SAID ALL RIGHT. THANK YOU. AND HUNG UP.`
   - `LOG: OREN ATE LAST. THEN HE WASHED UP FOR EVERYONE.`
+- `spares` `HALE: THE SEAL KEEPS ITS SPARES IN CAGES IN THE OPEN. SHOOT ONE OPEN. BRING DOV WHAT FALLS OUT.`
+  - `LOG: A SEAL DEPOT WENT DOWN. ITS SPARES WERE IN THE STREET BEFORE THE DUST WAS.`
+  - `HALE: DOV SAYS HALF OF IT FITS OUR RIGS. HE DIDN'T SAY WHICH HALF.`
+- `ear` `OREN: THERE'S A LIVE TAG IN THE CITY. PICK IT UP AND KEEP MOVING. THE MAST WILL LISTEN.`
+  - `LOG: THE SEAL CHASED A TAG ACROSS THE SECTOR. THE MAST LOGGED EVERY CALL.`
+  - `OREN: FORTY-FIVE SECONDS. I'LL HAVE THE BOARD LEARN THEM BY HEART.`
 
 **The story the contracts carry.** Most contracts are the work itself, and are taken again and again. A few are one person's errand and are taken once, and each of those moves an arc under The long arc by one step, in the archive's order. Juno answers the name in the wreck (12). Ixil writes to the hill families, and the letter goes to Nine and is not answered (16). Sef sees the sky, and tells the keeper what the keeper is (16). Nell's book gives up the one entry in it that is not Nine's (20). Yeth puts the craft of the air-plants in more hands than three rows (24), which is what the lot will cost the camp later. Oren says what the logbook leaves out (28). None of them settles anything on the Never answered list. The letter's reader, how many the gates shut in, where Ines went, and who the keeper's father was all stay where they were.
 

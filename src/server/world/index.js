@@ -16,7 +16,7 @@ import { makeCrowd } from './crowd.js';
 import { plan, roles, goalOf } from './squad.js';
 import { makeDirector } from './director.js';
 import { makeNavAreas, filterFor } from './navareas.js';
-import { makeContracts } from './contracts.js';
+import { makeContracts, CT } from './contracts.js';
 import { Rig, Sentry } from './units.js';
 
 const { TICK, STEP: DT, EXTRACT, PAD_R, POCKET, SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS, PERKS, seeded, clamp } = S;
@@ -82,8 +82,10 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const lim = half - 12, s = inWall(x, y, 12) || Math.abs(x) > lim || Math.abs(y) > lim ? freeSpot(x, y, 12) : { x, y };   // (and inside the city's edge)
     const src = typeof srcOrTier === 'string' ? srcOrTier : '';
     const t = k === 'g' ? S.clampTier(typeof srcOrTier === 'number' ? srcOrTier : tierArg) : 1;
-    items.push({ id: nextItem++, x: s.x, y: s.y, k, v, t, born: time, ...(src ? { src } : {}) });
+    const it = { id: nextItem++, x: s.x, y: s.y, k, v, t, born: time, ...(src ? { src } : {}) };
+    items.push(it);
     ver.items++;
+    return it;
   };
   const salvageLabel = (pt, src) => pick(S.SALVAGE_NAMES[src] || S.SALVAGE_NAMES[districtAt(pt)] || S.SALVAGE_NAMES.downtown);
 
@@ -403,7 +405,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (W && W.mag) { src.ammo = Math.min(W.mag, (src.ammo || 0) + Math.ceil(W.mag * 0.35)); src.reloadT = 0; }
     }
   }
-  const hurt = (r, d, src, shred, late) => (r.hauler || r.ward ? C.hurtHauler(r, d, src) : r.sentry ? damageSentry(r, d, src) : damageRaider(r, d, src, shred, late));
+  const hurt = (r, d, src, shred, late) => (r.depot ? C.hurtDepot(r, d, src) : r.hauler || r.ward ? C.hurtHauler(r, d, src) : r.sentry ? damageSentry(r, d, src) : damageRaider(r, d, src, shred, late));
   // drain: a hit heals its shooter. TRANSFUSE (drain and shred on one gun): what's left once health is full mends armor
   const drainTo = (src, b, d) => {
     if (!src || !b.drain || src.state !== 'in') return;
@@ -450,7 +452,8 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       banked: () => out && got(j.n), relics: () => out && p.bankedRelics >= j.n, full: () => out && bagFull(p),
       clean: () => out && !p.kills && got(j.n), unhurt: () => out && !l.taken && got(j.n),
       fast: () => out && time - (l.t0 ?? 0) <= j.n && got(j.min),
-      scan: () => p.cmet, hold: () => p.cmet, leave: () => p.cmet, escort: () => p.cmet,   // (contracts: done when contracts.js says so)
+      scan: () => p.cmet, hold: () => p.cmet, leave: () => p.cmet, escort: () => p.cmet, wreck: () => p.cmet, marked: () => p.cmet,   // (contracts.js says when)
+      tagkill: () => (p.tagKills || 0) >= j.n,
       fetch: () => out && C.carrying(p, j.cargo),
     }[j.goal];
     if (!met || !met()) return;
@@ -458,7 +461,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     events.push(['J', p.id, p.jobPaid, j.name, out ? 'paid' : 'half', j.tier]);
   }
   // a bot takes one of the offers too, the one that suits how it plays, then plays for it (planFor)
-  const FIT = { hunter: { kills: 4, sentries: 3, warden: 3 }, looter: { crates: 3, banked: 2, full: 2, vaults: 2, relics: 2, fast: 2, unhurt: 2, clean: 2 }, camper: { kills: 2, banked: 2, warden: 1 } };
+  const FIT = { hunter: { kills: 4, sentries: 3, warden: 3, wreck: 2, tagkill: 3 }, looter: { crates: 3, banked: 2, full: 2, vaults: 2, relics: 2, fast: 2, unhurt: 2, clean: 2, marked: 0.5 }, camper: { kills: 2, banked: 2, warden: 1, tagkill: 2 } };
   const tierPull = day => (!day ? [1, 1, 1] : day <= 3 ? [3, 2, 0.25] : day <= 10 ? [2, 2, 0.5] : [1, 1.25, 2.5]);
   function botJob(b) {
     const steps = S.CONTRACT_STEPS.filter(s => S.forSide(s, b.side) && (b.day || 0) >= ((S.contractById(s.contract) || {}).from || 0) / 2);
@@ -508,7 +511,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const keptS = keptR.length || keptM.length ? 0 : Math.min(POCKET, p.salvage);
     p.relics = p.relics.slice(keptR.length); p.salvage -= keptS;
     if (keptR.length || keptM.length || keptS) events.push(['k', p.id, keptS, keptR, keptM]);
-    const before = items.length;
+    const before = items.length, hadTag = C.carrying(p, 'tag');
     C.dropped(p);
     // a person's wreck stays on the map till it's taken: its loot doesn't run out while they're away (one wreck each;
     // the last one's loot runs out as any other once there's a newer one, or they've left the city)
@@ -527,6 +530,7 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     // a wreck with loot on it, told as far as the news goes (a phone points at it: whoever's near makes a run for it)
     if (items.length > before) events.push(['L', p.x | 0, p.y | 0, p.id]);
     say(`${by} DOWNED ${p.name}`, p);
+    if (src && !src.sentry && hadTag) src.tagKills = (src.tagKills || 0) + 1;
     if (src && !src.sentry) { src.kills++; src.bounty += S.KILL_BOUNTY; events.push(['p', src.id, `+${S.KILL_BOUNTY} BOUNTY`, '#e8b830']); bountyCheck(src, 'kill'); shaveCalm(src, 0, true); onKillPerks(src); }
     if (revenge) { src.rival = null; src.bounty += S.REVENGE_PAY; events.push(['p', src.id, `REVENGE +${S.REVENGE_PAY}`, '#ff5a3a']); }
     if (!p.bot && src && !src.sentry) p.rival = src;   // the rig that downed a person is theirs to get back at (until they do)
@@ -1724,7 +1728,9 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const ready = loaded(p, W);
     if ((p.trig || p.pull) && p.cool <= 0 && ready) {
       const tap = p.pull && p.aimA === null;
-      const t = S.assistTarget(p, p.aim, S.REACH + RAIDER_R, foesNear(p, S.REACH + RAIDER_R), blocked, { prev: p.lock && p.lock.state === 'in' ? p.lock : null, tap, scale: S.aaWin(W) });
+      const R = S.REACH + RAIDER_R, cands = foesNear(p, R);
+      for (const d of C.depots) if (d.on && dist(p, d) < R) cands.push(d);   // (a Seal depot: the phone locks on it too)
+      const t = S.assistTarget(p, p.aim, R, cands, blocked, { prev: p.lock && p.lock.state === 'in' ? p.lock : null, tap, scale: S.aaWin(W) });
       p.lock = t;
       const crit = p.aimA !== null && !!t && S.isCritLock(p, p.aimA, W, t);
       if (t) {
@@ -1743,13 +1749,14 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const ready = loaded(p, W);
     const reach = calm(p) && time - p.hurtT > 3 ? CALM.reach : W.range + RAIDER_R;
     const hunting = (p.st?.sentries || p.st?.warden) && !p.jobDone;
-    const ok = t => t && t.state === 'in' && t !== p && (!t.sentry || t.tgt === p || dist(p, t) < 200 || (hunting && (p.st.sentries || t.elite))) && dist(p, t) < (asBot(t) || !calm(p) || t === p.foe ? reach : VS_HUMAN.calmSight) && slotOpen(p, t);
+    const ok = t => t && t.depot ? t === p.cShoot && t.on && dist(p, t) < W.range + 60 : t && t.state === 'in' && t !== p && (!t.sentry || t.tgt === p || dist(p, t) < 200 || (hunting && (p.st.sentries || t.elite))) && dist(p, t) < (asBot(t) || !calm(p) || t === p.foe ? reach : VS_HUMAN.calmSight) && slotOpen(p, t);
     if (!ok(p.tgt) || (tick + p.id) % 6 === 0) {
       let best = ok(p.tgt) && !blocked(p, p.tgt) ? p.tgt : null, bd = best ? dist(p, best) * 0.8 : Infinity;
       const cands = [];   // [how far, rig], nearest first
       for (const t of foesNear(p, reach)) if (ok(t)) cands.push([dist(p, t), t]);
       cands.sort((a, b) => a[0] - b[0]);
       for (const [d, t] of cands) { if (d >= bd) break; if (!t.sentry && t !== p.foe && spared(t, p)) continue; if ((t === p.foe || t === p.lastHurtBy && time - p.hurtT < 3 || inView(p, t)) && !blocked(p, t)) { best = t; break; } }
+      if (!best && ok(p.cShoot) && !blocked(p, p.cShoot)) best = p.cShoot;   // nothing else to shoot: the depot its errand is wrecking
       if (best !== p.tgt) p.acq = 0;
       p.tgt = best;
     }
@@ -1932,13 +1939,15 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     addDrone: h => (phys ? S.addDrone(phys, h.x, h.y, h) : null), removeDrone: col => { if (phys) S.removeDrone(phys, col); },
     moveDrone: (h, dx, dy, speed, dt) => (phys && h.col ? S.moveDrone(phys, h.col, h.x, h.y, dx, dy, speed, dt, half) : { x: h.x + dx * speed * dt, y: h.y + dy * speed * dt }),
     bagFree: p => bagCapOf(p) - bagUsed(p),
+    rangeOf: p => (weaponOf(p) || {}).range || 200,
     // the Seal sends n sentries at the hauler (or a ward), from out of every rig's sight; they go home a while after it's gone
-    ambush: (h, n) => {
+    // hunt: the pack hunts round it instead of going for it (a depot it's saving, a rig with the live tag)
+    ambush: (h, n, hunt = false) => {
       if (!withSeal) return 0;
       let k = 0;
       for (; k < n; k++) {
         const s = makeSentry(null, answerSpawn(h), false, pickKind(['watcher', 'hound', 'lancer'])); if (!s) break;
-        Object.assign(s, { home: { x: h.x, y: h.y }, alert: stamp(h), lift: true, awake: true, raid: h, pack: h, until: time + SEAL.answer });
+        Object.assign(s, { home: { x: h.x, y: h.y }, alert: stamp(h), lift: true, awake: true, raid: hunt ? null : h, pack: h, until: time + SEAL.answer });
         addSentry(s);
       }
       return k;
@@ -2134,4 +2143,4 @@ function createWorld({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   };
 }
 
-export { init, createWorld, T as TUNE, EXTRACT, CALL_ARM, PAD_R, GEAR, BUILDS, LOOT, PAID, TICK, armorOf, weaponOf, moveStatsOf, freshRun };
+export { init, createWorld, CT, T as TUNE, EXTRACT, CALL_ARM, PAD_R, GEAR, BUILDS, LOOT, PAID, TICK, armorOf, weaponOf, moveStatsOf, freshRun };
