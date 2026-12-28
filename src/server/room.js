@@ -243,7 +243,8 @@ export class WorldRoom extends Room {
     const u = client.userData; if (!u) return;
     halt(this.world, u.p); u.dropped = true;
     stat('drop', { room: this.roomId, anon: u.p.anon || '', state: u.p.state });
-    this.allowReconnection(client, RECONNECT);
+    // (refused for a phone that went before it had finished joining, or a room that's closing: onLeave follows either way)
+    this.allowReconnection(client, RECONNECT).catch(() => {});
   }
 
   onReconnect(client) {

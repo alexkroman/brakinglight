@@ -8,7 +8,7 @@ export async function init() {
   if (Recast) return;
   const rn = await import('recast-navigation');
   await rn.init();
-  Recast = { NavMeshQuery: rn.NavMeshQuery, Crowd: rn.Crowd, QueryFilter: rn.QueryFilter, setRandomSeed: rn.setRandomSeed, importNavMesh: rn.importNavMesh, ...(await import('@recast-navigation/generators')) };
+  Recast = { Raw: rn.Raw, CrowdAgent: rn.CrowdAgent, crowdAgentParamsDefaults: rn.crowdAgentParamsDefaults, NavMeshQuery: rn.NavMeshQuery, Crowd: rn.Crowd, QueryFilter: rn.QueryFilter, setRandomSeed: rn.setRandomSeed, importNavMesh: rn.importNavMesh, ...(await import('@recast-navigation/generators')) };
 }
 export function getRecast() {
   return Recast;
