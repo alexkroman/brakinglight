@@ -14,6 +14,14 @@ export function makeCrowd(Recast, navMesh, { radius, speed, max = 160, range = 8
   const agents = new Map(), goals = new Map();   // unit -> agent; agent -> the target it was given
   const params = (s, f) => ({ radius, height: 4, maxAcceleration: s * 40, maxSpeed: s, collisionQueryRange: radius * range,
     pathOptimizationRange: radius * 30, separationWeight: separation, updateFlags: ANTICIPATE | AVOID | SEPARATE | VIS | TOPO, obstacleAvoidanceType: 1, queryFilterType: f || 0 });
+  // the library's addAgent makes a dtCrowdAgentParams in WebAssembly every call and never frees it (sentries come and go
+  // from the crowd all day: it ran the live server out of memory). The crowd copies what it's given, so one is reused
+  const raw = new Recast.Raw.Module.dtCrowdAgentParams();
+  function addAgent(u, p) {
+    Object.assign(raw, Recast.crowdAgentParamsDefaults, p);
+    const i = crowd.raw.addAgent([u.x, 0, u.y], raw);
+    return (crowd.agents[i] = new Recast.CrowdAgent(crowd, i));
+  }
   const at = u => ({ x: u.x, y: 0, z: u.y });
 
   // units: everything in the field this tick, each with {x, y}, `want` {x, y, s}: its way (a unit vector or zero) and its
@@ -29,7 +37,7 @@ export function makeCrowd(Recast, navMesh, { radius, speed, max = 160, range = 8
       let a = agents.get(u);
       if (!a) {
         if (agents.size >= max) continue;
-        a = crowd.addAgent(at(u), params(s, u.filter)); agents.set(u, a);
+        a = addAgent(u, params(s, u.filter)); agents.set(u, a);
       } else {
         // it moved itself: the crowd follows. A step's drift is written straight in (the crowd slides the agent's path
         // corridor along to it on its update, keeping the path); only a jump (a dash, a deploy) is a teleport, which
@@ -57,5 +65,5 @@ export function makeCrowd(Recast, navMesh, { radius, speed, max = 160, range = 8
       if (l > 1e-3) { const k = m * Math.min(1, l / (w.s * 0.5)) / l; u.avoid = { x: vx * k, y: vz * k }; }
     }
   }
-  return { step, get size() { return agents.size; }, destroy() { crowd.destroy(); agents.clear(); } };
+  return { step, get size() { return agents.size; }, destroy() { crowd.destroy(); Recast.Raw.destroy(raw); agents.clear(); } };
 }
